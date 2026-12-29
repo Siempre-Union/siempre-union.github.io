@@ -576,6 +576,14 @@
           : "")
       )
     },
+    // número de cada lado del arco, junto a su manija
+    nu12 = (c, s, z, g) =>
+      [
+        [s, 1],
+        [-s, 2],
+      ]
+        .map(([y, n]) => `<g class="der" transform="translate(${c} ${y}) rotate(${-g - rv})" pointer-events="none"><text y="${4.3 / z}" font-size="${12 / z}" style="fill:var(--red);font-weight:700">${n}</text></g>`)
+        .join(""),
     manA = (p, h) => {
       const R = rExt(p),
         m = (p.ri + R) / 2,
@@ -584,7 +592,7 @@
         t = rad(p.an) / 2,
         c = Math.cos(t) * m - m,
         s = Math.sin(t) * m
-      return `<circle cx="${-m}" cy="0" r="${p.ri}" fill="none" style="stroke:var(--red)" stroke-width="1.3" stroke-dasharray="4 5" ${NV} pointer-events="none"/><path d="M${-m} 0L${p.ri - m} 0" style="stroke:var(--red)" stroke-width="1.5" ${NV} pointer-events="none"/>${L.includes("r") ? "" : h(p.ri - m, 0, "ar", "Cambiar el radio")}${L.includes("f") ? "" : h(R - m, 0, "af", "Cambiar el fondo")}${L.includes("a") ? "" : h(c, s, "aa", "Abrir o cerrar") + h(c, -s, "aa", "Abrir o cerrar")}`
+      return `<circle cx="${-m}" cy="0" r="${p.ri}" fill="none" style="stroke:var(--red)" stroke-width="1.3" stroke-dasharray="4 5" ${NV} pointer-events="none"/><path d="M${-m} 0L${p.ri - m} 0" style="stroke:var(--red)" stroke-width="1.5" ${NV} pointer-events="none"/>${L.includes("r") ? "" : h(p.ri - m, 0, "ar", "Cambiar el radio")}${L.includes("f") ? "" : h(R - m, 0, "af", "Cambiar el fondo")}${L.includes("a") ? "" : h(c, s, "a1", "Mover solo este lado. Con Shift, los dos") + h(c, -s, "a2", "Mover solo este lado. Con Shift, los dos") + nu12(c, s, z, p.g)}`
     }
   function manijas() {
     const p = pz(sel)
@@ -1366,6 +1374,7 @@
         avisar("No queda más superficie de este espacio.")
       }
     } else if (ini.h[0] === "x" || ini.h[0] === "a" || ini.h[0] === "e") {
+      ini.sh = e.shiftKey
       tiraH(ini, imP(ini, m, e))
       return redib()
     } else nudo(p, +ini.h.slice(1), lx, ly)
@@ -3440,6 +3449,7 @@
   marcaD()
 
   // ===== preferencias de vista: textos y bloqueo general
+  let solo3 = false
   const UI = Object.assign(
       { tx: "auto", fj: false, pn: innerWidth <= 820, tz: "t", ti: 0.5 },
       (() => {
@@ -3452,7 +3462,8 @@
     ),
     // qué niveles se ven además del que se trabaja: "t" todos, "n" ninguno o una lista elegida
     trE = () => Array.isArray(UI.tz),
-    trz = (l) => l === nl || UI.tz === "t" || (trE() && UI.tz.includes(l)),
+    // en 3D se ven todos, sin importar el trazado de la planta; uno solo si se elige. Exportar (zEx en cero) lleva siempre todos
+    trz = (l) => l === nl || !zEx || (esc3 ? !solo3 || t3 === "p" : UI.tz === "t" || (trE() && UI.tz.includes(l))),
     hayT = (a, b) => {
       for (let l = a; l <= b; l++) if (trz(l)) return true
       return false
@@ -7785,6 +7796,24 @@
     })
     return ""
   }
+  // apertura de un arco. lado 0: abren los dos; 1 o 2: se mueve solo ese y el otro queda quieto, con el mismo centro
+  function ponApe(p, v, lado) {
+    if (!lado) return ponArco(p, "a", v)
+    const s = lado === 1 ? 1 : -1,
+      C = cenA(p),
+      fijo = p.g - (s * p.an) / 2,
+      W0 = p.pv && rot([p.x + p.pv[0], p.y + p.pv[1]], [p.x, p.y], p.g),
+      rr = ponArco(p, "a", v),
+      R = rMed(p)
+    p.g = nA(fijo + (s * p.an) / 2)
+    p.x = C[0] + R * Math.cos(rad(p.g))
+    p.y = C[1] + R * Math.sin(rad(p.g))
+    if (W0) {
+      const q = rot(W0, [p.x, p.y], -p.g)
+      p.pv = [q[0] - p.x, q[1] - p.y]
+    }
+    return rr
+  }
   const r4 = (v) => +v.toFixed(4),
     AVF = { fija: "Esa medida está fija. Soltala en Planta para cambiarla.", m2: "No quedan más m² de este espacio en la mesa auxiliar.", forma: "Con estos m² y las medidas fijas no se puede." }
   const todoFijo = (p) => (p.f === "s" ? (p.fs || "").length === 3 : p.fm === 2)
@@ -7868,8 +7897,17 @@
     } else if (p.f === "s") {
       const R = rMed(p),
         ro = Math.hypot(lx + R, ly),
-        an = (Math.abs(Math.atan2(ly, lx + R)) * 360) / PI
-      r = (p.fs || "").includes(h[1]) ? "fija" : h === "ar" ? ponArco(p, "r", ro) : h === "af" ? ponArco(p, "f", ro - p.ri) : ponArco(p, "a", an)
+        la = h === "a1" ? 1 : h === "a2" ? 2 : 0,
+        th = (Math.atan2(ly, lx + R) * 180) / PI
+      let an = 2 * Math.abs(th)
+      if (la && !I.sh) {
+        // desde el lado que queda quieto hasta el mouse; no salta al cerrar ni al dar la vuelta
+        an = ((((la === 1 ? th + p.an / 2 : p.an / 2 - th) % 360) + 360) % 360)
+        const u = I.al ?? p.an
+        if (Math.abs(an - u) > 180) an = u < 180 ? 2 : 359
+        else I.al = an
+      }
+      r = (p.fs || "").includes(la ? "a" : h[1]) ? "fija" : h === "ar" ? ponArco(p, "r", ro) : h === "af" ? ponArco(p, "f", ro - p.ri) : ponApe(p, an, I.sh ? 0 : la)
     } else {
       const [a, b] = medio(p),
         sx = h.includes("R") ? 1 : h.includes("L") ? -1 : 0,
@@ -8085,7 +8123,7 @@
     const L = p.fs || "",
       c = (k, t, v) =>
         `<div><label for="iS${k}">${t}<input id="iS${k}" data-sa="${k}" inputmode="decimal" value="${n2(v)}"></label><button data-sf="${k}" class="fj${L.includes(k) ? " on" : ""}" aria-pressed="${L.includes(k)}">${L.includes(k) ? "Fijo" : "Fijar"}</button></div>`
-    return `<button id="iSd" class="pri">Dibujar radio y apertura</button><div class="num n3">${c("r", "Radio interior (m)", p.ri)}${c("a", "Apertura (°)", p.an)}${c("f", "Fondo (m)", rExt(p) - p.ri)}</div><label class="s" for="iSn">Caras</label><select id="iSn"><option value="0">Curvo</option>${Array.from(
+    return `<button id="iSd" class="pri">Dibujar radio y apertura</button><div class="num n3">${c("r", "Radio interior (m)", p.ri)}${c("a", "Apertura (°)", p.an)}${c("f", "Fondo (m)", rExt(p) - p.ri)}</div><p class="s" style="margin-bottom:4px">Al escribir la apertura, se mueve</p><div class="seg" role="group" aria-label="Qué lado se mueve">${[[0, "Los dos"], [1, "Lado 1"], [2, "Lado 2"]].map(([k, n]) => `<button data-la="${k}" class="${(UI.la || 0) === k ? "on" : ""}" aria-pressed="${(UI.la || 0) === k}">${n}</button>`).join("")}</div><p class="s">En el plano, cada punto numerado mueve solo su lado. Con Shift, los dos.</p><label class="s" for="iSn">Caras</label><select id="iSn"><option value="0">Curvo</option>${Array.from(
       { length: 12 },
       (_, i) => i + 1,
     )
@@ -8100,6 +8138,14 @@
         if (r) avisar(AVF[r])
       }
     if ($("iSd")) $("iSd").onclick = () => empezarA(p)
+    f.querySelectorAll("[data-la]").forEach(
+      (b) =>
+        (b.onclick = () => {
+          UI.la = +b.dataset.la
+          guardaUI()
+          ficha()
+        }),
+    )
     f.querySelectorAll("[data-sa]").forEach((x) => {
       x.onfocus = () => x.select()
       x.onkeydown = (e) => {
@@ -8109,7 +8155,7 @@
         const v = num(x.value.replace("°", ""))
         if (isFinite(v)) {
           marca()
-          av(ponArco(p, x.dataset.sa, v))
+          av(x.dataset.sa === "a" ? ponApe(p, v, UI.la || 0) : ponArco(p, x.dataset.sa, v))
         }
         cambio()
       }
@@ -9230,7 +9276,7 @@
               rr = ponArco(p, "f", R - p.ri + d)
               tx = `Fondo ${n2(rExt(p) - p.ri)} m`
             } else {
-              rr = ponArco(p, "a", p.an + ((d / R) * 360) / PI)
+              rr = ponApe(p, p.an + ((d / R) * (UI.la ? 180 : 360)) / PI, UI.la || 0)
               tx = `Apertura ${gr2(p.an)}°`
             }
           } else if (p.f === "c") {
@@ -10698,7 +10744,7 @@
       R3.shadowMap.enabled = true
       sol.visible = piso.visible = true
       piso.children[0].visible = false
-      const ot = UI.tz !== "n" || cA()
+      const ot = true
       for (const m of gr.children) if (m.isMesh && (m.userData.p || (m.userData.x && !SUELO.includes(m.userData.x)) || m.userData.y) && !m.userData.tapa && ot) m.castShadow = true
       ubicaPiso()
     } else if (!mq) sol.visible = piso.visible = false
@@ -12298,7 +12344,7 @@
       }
       return r
     }
-    if (p.f === "s" && h[0] === "a" && h !== "aa") {
+    if (p.f === "s" && h[0] === "a" && h !== "a1" && h !== "a2") {
       const C = G0.C,
         v = pt2(C, m),
         R = lar(v)
@@ -13021,6 +13067,27 @@
     avisar(k > 0.004 && k < 1 ? `Vista alineada a esa línea, que está torcida ${gr2(k)}° respecto de la cancha.` : "Vista alineada. Las piezas no se movieron.")
   }
   const nomRv = () => (!rv ? "Como los planos" : Math.abs(nA(rv + angC())) < 0.01 ? "Cancha derecha" : "Girada " + gr2(rv) + "°")
+  // niveles en 3D
+  const lisN3 = () => {
+    const h =
+      `<option value="t" ${solo3 ? "" : "selected"}>Todos los niveles</option>` +
+      Array.from({ length: N[1] - N[0] + 1 }, (_, i) => N[1] - i)
+        .map((l) => `<option value="${l}" ${solo3 && l === nl ? "selected" : ""}>Solo ${nom(l).toLowerCase()} (${cotaT(l)})</option>`)
+        .join("")
+    if ($("n3").innerHTML !== h && $("n3")._h !== h) {
+      $("n3").innerHTML = h
+      $("n3")._h = h
+    }
+    $("n3").value = solo3 ? String(nl) : "t"
+  }
+  $("n3").onchange = (e) => {
+    solo3 = e.target.value !== "t"
+    if (solo3) nl = +e.target.value
+    const p = typeof sel === "number" && pz(sel)
+    if (solo3 && p && lp(p) !== nl) elegir(null)
+    pisos()
+    arma3()
+  }
   $("rCa").onclick = () => giraV(-angC())
   $("rLi").onclick = () => empezar({ ln: "vi" })
   $("r90").onclick = () => giraV(rv + 90)
@@ -13040,6 +13107,11 @@
       }
       t.setAttribute("transform", x)
     }
+  }
+  const armN = arma3
+  arma3 = function () {
+    armN()
+    lisN3()
   }
   const pinV = pinta
   pinta = function () {
