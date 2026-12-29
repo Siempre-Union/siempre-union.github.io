@@ -1,4 +1,5 @@
 // Abre la mesa: ingreso, datos y alternativas. Sin ingresar no se descarga nada del programa
+const V_MESA = new URLSearchParams(document.currentScript.src.split("?")[1] || "").get("m")
 ;(async () => {
   const cartel = (t, b) => {
     const d = document.getElementById("abre")
@@ -20,7 +21,7 @@
     window.CAU_DATOS = { programa: JSON.parse(d.programa), base: JSON.parse(d.base), existente: JSON.parse(d.existente), secuencia: d.secuencia || "", diagramas }
     window.CAU_WEB = { nube: CAU, yo, filas }
     const s = document.createElement("script")
-    s.src = "mesa.js"
+    s.src = "mesa.js" + (V_MESA ? "?v=" + V_MESA : "")
     s.onload = () => document.getElementById("abre").remove()
     s.onerror = () => cartel("No se pudo abrir la mesa.", ["Probar de nuevo", location.href])
     document.body.append(s)

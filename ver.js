@@ -53,6 +53,7 @@
   const m = $("m"),
     H = HISTORIA.arma(L)
   m.removeAttribute("aria-busy")
+  $("car0")?.remove()
   if (!L.length) return m.append(el("p", "vacio", "Pronto vas a poder seguir acá el trabajo del plan."))
   const ini = el("section", "ini")
   ini.append(el("h1", "", H.titulo), el("p", "", H.intro))
