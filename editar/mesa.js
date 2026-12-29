@@ -150,10 +150,11 @@
     abierto = (u) => AB.includes(u)
   const enMesa = () => P.reduce((a, p) => a + p.m, 0),
     lista = () => PR.p.flatMap((s) => s.u.flatMap((u) => (abierto(u.id) ? u.f.map((f) => f[2]) : [u.id])))
-  let CT = [],
+  let RC = {}, // recorridos: dónde está cada paso y qué se confirmó
+    CT = [],
     ES3 = [],
     GL = []
-  const foto = () => JSON.stringify({ v: 5, P, AB, N, Y, Q, X, H, U, ...(CT.length ? { CT } : {}), ...(ES3.length ? { ES3 } : {}), ...(GL.length ? { GL } : {}) }),
+  const foto = () => JSON.stringify({ v: 5, P, AB, N, Y, Q, X, H, U, ...(CT.length ? { CT } : {}), ...(ES3.length ? { ES3 } : {}), ...(GL.length ? { GL } : {}), ...(Object.keys(RC).length ? { RC } : {}) }),
     poner = (t) => {
       const g = migra(JSON.parse(t)),
         s0 = seq
@@ -167,6 +168,7 @@
       CT = g.CT || []
       ES3 = g.ES3 || []
       GL = g.GL || []
+      RC = g.RC || {}
       Q = g.Q || escenas()
       if (g.Q && !(g.v > 1) && !Q.some((q) => /15 de abril/i.test(q.n))) Q = [{ k: 90, n: "Partido en el 15 de Abril", p: [] }, ...Q]
       Q.forEach((q) =>
@@ -212,6 +214,7 @@
     tA = setTimeout(() => $("aviso").classList.remove("ver"), 3000)
   }
   function inicial() {
+    RC = {}
     CT = []
     ES3 = []
     GL = []
@@ -492,6 +495,7 @@
     manijas()
     if (si || pa) manijas2()
     if (ab === "gi") manijaPv()
+    pintaR()
     if (guia) {
       $("hd").innerHTML += guiaS()
       $("gz").hidden = false
@@ -651,6 +655,7 @@
       ["tT", "T"],
       ["tA", "A"],
       ["tU", "U"],
+      ["tR9", "R"],
     ]) {
       $(i).classList.toggle("on", pest === k)
       $(i).ariaSelected = pest === k
@@ -661,7 +666,7 @@
     const en = enMesa()
     $("cu").textContent = `Quedan ${n0.format(TOT - en)} m² de ${n0.format(TOT)}.`
     $("est").textContent = modo === "ed" ? `${nom(nl)}: ${n0.format(P.reduce((a, p) => a + (lp(p) === nl ? p.m : 0), 0))} m². Manzana: ${n0.format(G.area)} m².` : "En estudio"
-    if (pest !== "P") return pest === "Y" ? panelY() : pest === "X" ? panelX() : pest === "T" ? panelT() : pest === "A" ? panelA() : pest === "U" ? panelU() : panelQ()
+    if (pest !== "P") return pest === "Y" ? panelY() : pest === "X" ? panelX() : pest === "T" ? panelT() : pest === "A" ? panelA() : pest === "U" ? panelU() : pest === "R" ? panelR() : panelQ()
     const fs = $("sec").value,
       q = $("q")
         .value.trim()
@@ -939,6 +944,7 @@
     avisarCruces()
     auxiliar()
     ficha()
+    fichaRe()
     $("vacia").hidden = modo === "ed" || P.length > 0
     pinta()
   }
@@ -963,6 +969,7 @@
     comp = "aux"
     toma = null
     ficha()
+    fichaRe()
     $("ficha").scrollTop = 0
     $("ban")
       .querySelectorAll(".b")
@@ -2798,9 +2805,11 @@
     ["tT", "T"],
     ["tA", "A"],
     ["tU", "U"],
+    ["tR9", "R"],
   ])
     $(i).onclick = () => {
       finDib()
+      if (k === "R") rs = null
       pest = k
       if (k !== "Q" && esN) esN = 0
       if (k === "Q" && esc3) dos()
@@ -3102,6 +3111,7 @@
             )
         if (y.dz) gr.children.slice(g0).forEach((m) => (m.position.y += y.dz))
       }
+    ruta3()
     dib3()
   }
   let toca3
@@ -3966,10 +3976,11 @@
     $("aux").classList.toggle("mt", m === "t")
     for (const i of ["tP", "tA"]) $(i).hidden = !TODO && m !== "a"
     for (const i of ["tT", "tY", "tQ", "tX", "tU"]) $(i).hidden = !TODO && m !== "t"
+    $("tR9").hidden = !RQ || m !== "t"
     $("cab").querySelector(".arch").hidden = pest !== "A"
   }
   $("mA").onclick = () => $({ P: "tP", A: "tA" }[ult.a]).click()
-  $("mT").onclick = () => $({ T: "tT", Y: "tY", Q: "tQ", X: "tX", U: "tU" }[ult.t]).click()
+  $("mT").onclick = () => $({ T: "tT", Y: "tY", Q: "tQ", X: "tX", U: "tU", R: "tR9" }[ult.t]).click()
   // lo que falta asignar
   function panelA() {
     const fs = $("sec").value,
@@ -4348,6 +4359,8 @@
       const l = unoL(b[k], m[k], r[k])
       if (l.length) o[k] = l
     }
+    const rc = unoO(b.RC || {}, m.RC || {}, r.RC || {})
+    if (Object.keys(rc).length) o.RC = rc
     // el programa manda: ningún espacio puede sumar más m² que los que tiene
     const de = (g, k) => (g.P.find((p) => p.k === k) || {}).m,
       mal = new Set()
@@ -4485,6 +4498,8 @@
       return
     }
     if (f.version <= a.v) return
+    // es mi propio guardado, que volvió antes que la respuesta: no hay nada que unir
+    if (a.env && f.estado === a.env && f.version === a.v + 1) return void Object.assign(a, { v: f.version, b: f.estado, bn: f.nombre, au: f.autor, env: null })
     if (a.id === AL.a) guardaAct(1)
     uneW(a, f)
     subirW()
@@ -4549,9 +4564,11 @@
           Object.assign(a, { v, b: s, bn: n })
           delete a.nu
         } else {
+          a.env = s
           const r = await WEB.nube.guarda(a.id, a.v, n, s)
+          a.env = null
           if (!r || r.borrada) llegaW({ id: a.id, borrada: 1, autor: r && r.autor })
-          else if (r.ok) Object.assign(a, { v: r.version, b: s, bn: n, au: r.autor })
+          else if (r.ok) r.version >= a.v && Object.assign(a, { v: r.version, b: s, bn: n, au: r.autor })
           else {
             if (a.id === AL.a) guardaAct(1)
             uneW(a, { estado: r.estado, nombre: r.nombre, version: r.version, autor: r.autor })
@@ -12530,6 +12547,550 @@
   $("q").oninput = () => {
     auxiliar()
     $("ban").scrollTop = $("ban").scrollLeft = 0
+  }
+  // ===== recorridos: los pasos de los esquemas, resueltos en cada alternativa
+  // RC: "n"+espacio = dónde está en la mesa ("p12" masa, "y9" símbolo, "@x,y,nivel" punto). "s"+paso = 1 confirmado, 2 vale igual
+  const RQ = WEB && window.REC
+  let gR = null,
+    fR = WEB ? window.CAU_DATOS.diagramas || [] : [],
+    rs = null, // recorrido elegido
+    aR = null, // espacio que se está ubicando
+    dR = null // lo que se dibuja
+  const grR = () => (gR = gR || RQ.grafo(PR.p, fR)),
+    recR = () => fR.filter((r) => r.tipo === "recorrido").sort((a, b) => a.d.n.localeCompare(b.d.n, "es")),
+    VER = { ram: 1, esc: 1, nuc: 1 },
+    TIY = { calle: ["ped", "sec", "veh"], paso: ["ped", "sec", "veh"], filtro: ["ped", "sec", "veh"], rampa: ["ram"], nucleo: ["nuc", "esc", "ram"], circ: ["cir", "cis"], espera: [], espacio: [] }
+  // geometría de cualquier elemento: contorno o línea, y los niveles que toca
+  function geR(k) {
+    if (k === "calle") return { k, q: G.mz, ab: 1, a: 0, b: 0, tol: 4 }
+    if (k[0] === "@") {
+      const [x, y, l] = k.slice(1).split(",").map(Number)
+      return { k, q: [[x, y]], ab: 1, a: l, b: l, tol: 12 }
+    }
+    const i = +k.slice(1)
+    if (k[0] === "p") {
+      const p = pz(i)
+      if (!p) return null
+      const g = { k, p, q: cir3(p), a: lp(p), b: lp(p), tol: 1.5 }
+      // una grada inclinada llega a los niveles que alcanza su altura
+      if (vlm(p).t !== "r" || p.vs) {
+        const z = cota(lp(p)) + dzP(p),
+          t = z + perfil(p).b
+        while (g.a > N[0] && cota(g.a - 1) >= z - 0.6) g.a--
+        while (g.b < N[1] && cota(g.b + 1) <= t + 0.6) g.b++
+        g.v = g.b > g.a
+      }
+      return g
+    }
+    const y = Y.find((y) => y.k === i)
+    if (!y || y.t === "eje") return null
+    return rig(y) ? { k, y, q: esqY(y).map((p) => aM(y, p)), a: y.a, b: y.b, v: !!VER[y.t], tol: 3 } : { k, y, q: y.p, ab: 1, a: y.a, b: y.b, v: !!VER[y.t], tol: 4 }
+  }
+  const segR = (p, a, b) => {
+      const dx = b[0] - a[0],
+        dy = b[1] - a[1],
+        t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy || 1)))
+      return [a[0] + dx * t, a[1] + dy * t]
+    },
+    laR = (g) => (g.q.length < 2 ? [[g.q[0], g.q[0]]] : g.q.map((p, i) => [p, g.q[(i + 1) % g.q.length]]).slice(0, g.ab ? -1 : undefined)),
+    cruR = (a, b, c, d) => {
+      const x = (p, q, r) => (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]),
+        e = x(a, b, c),
+        f = x(a, b, d),
+        g = x(c, d, a),
+        h = x(c, d, b)
+      if (e * f >= 0 || g * h >= 0) return null
+      const t = e / (e - f)
+      return [c[0] + (d[0] - c[0]) * t, c[1] + (d[1] - c[1]) * t]
+    }
+  // el punto donde dos elementos quedan más cerca
+  function juR(A, B) {
+    if (!B.ab && A.q.some((p) => dentro(p, B.q))) {
+      const p = A.q.find((p) => dentro(p, B.q))
+      return { d: 0, p, q: p }
+    }
+    if (!A.ab && B.q.some((p) => dentro(p, A.q))) {
+      const p = B.q.find((p) => dentro(p, A.q))
+      return { d: 0, p, q: p }
+    }
+    let m = { d: 1e9 }
+    for (const [a, b] of laR(A))
+      for (const [c, d] of laR(B)) {
+        const x = cruR(a, b, c, d)
+        if (x) return { d: 0, p: x, q: x }
+        for (const [p, q] of [[a, segR(a, c, d)], [b, segR(b, c, d)], [segR(c, a, b), c], [segR(d, a, b), d]]) {
+          const k = Math.hypot(p[0] - q[0], p[1] - q[1])
+          if (k < m.d) m = { d: k, p, q }
+        }
+      }
+    return m
+  }
+  // dónde está un espacio del esquema en esta alternativa
+  function ancR(id) {
+    const n = grR().N.get(id)
+    if (!n) return null
+    const v = (RC["n" + id] || []).filter((k) => k[0] === "@" || geR(k))
+    if (v.length) return { l: v, a: 1 }
+    if (n.t === "calle") return { l: ["calle"] }
+    let l = n.f ? P.filter((p) => p.e === n.f) : []
+    if (l.length) return { l: l.map((p) => "p" + p.k) }
+    // lo que no tiene m² propios hay que ubicarlo; una circulación puede estar incluida en la masa
+    if (n.u && !abierto(n.u.id) && (n.f || n.t === "circ")) l = P.filter((p) => p.e === n.u.id)
+    return l.length ? { l: l.map((p) => "p" + p.k), u: n.u.id } : null
+  }
+  // camino entre dos espacios: contacto directo o por circulaciones, rampas, escaleras y núcleos
+  function uneR(A, B) {
+    const ge = new Map(),
+      G1 = (k) => (ge.has(k) ? ge.get(k) : (ge.set(k, geR(k)), ge.get(k))),
+      ys = CA && Y.filter((y) => y.t !== "eje").map((y) => "y" + y.k),
+      ju = new Map(),
+      J = (a, b) => {
+        const k = a + "|" + b
+        if (!ju.has(k)) ju.set(k, juR(G1(a), G1(b)))
+        return ju.get(k)
+      },
+      fin = new Set(B.l)
+    let cola = [],
+      cerca = null
+    const visto = new Set()
+    for (const k of A.l) {
+      const g = G1(k)
+      if (g) for (let l = g.a; l <= g.b; l++) cola.push([{ k, l }]), visto.add(k + "|" + l)
+    }
+    for (let v = 0; v < 5 && cola.length; v++) {
+      const sig = []
+      for (const c of cola) {
+        const u = c[c.length - 1],
+          g = G1(u.k)
+        for (const k of [...B.l, ...ys]) {
+          if (k === u.k || c.some((x) => x.k === k)) continue
+          const h = G1(k)
+          if (!h) continue
+          for (let l = g.v || c.length === 1 ? g.a : u.l; l <= (g.v || c.length === 1 ? g.b : u.l); l++) {
+            if (l < h.a || l > h.b) continue
+            if (c.length === 1 && !g.v && l !== u.l) continue
+            const j = J(u.k, k),
+              ok = j.d <= Math.max(g.tol, h.tol)
+            if (!ok) {
+              if (fin.has(k) && (!cerca || j.d < cerca.d)) cerca = { ...j, l, k: u.k, h: k }
+              continue
+            }
+            const n = [...c.slice(0, -1), { ...u, p: j.p, s: l }, { k, l, q: j.q }]
+            if (fin.has(k)) return { ok: true, c: n, via: n.slice(1, -1).map((x) => x.k) }
+            if (visto.has(k + "|" + l)) continue
+            visto.add(k + "|" + l)
+            sig.push(n)
+          }
+        }
+      }
+      cola = sig
+    }
+    return { ok: false, cerca }
+  }
+  const nyR = (k) => {
+    if (k === "calle") return "la línea municipal"
+    if (k[0] === "@") return "un punto marcado, " + nom(+k.split(",")[2]).toLowerCase()
+    const g = geR(k)
+    return !g ? "" : g.y ? `${g.y.n || SI[g.y.t].n}, ${rango(g.y).toLowerCase()}` : `${E[g.p.e].n}, ${nom(lp(g.p)).toLowerCase()}`
+  }
+  const coR = (k) => {
+    const g = k === "calle" || k[0] === "@" ? null : geR(k)
+    return k === "calle" ? "la línea municipal" : !g ? "el punto marcado" : g.y ? g.y.n || SI[g.y.t].n : E[g.p.e].n
+  }
+  // estado de cada paso de un recorrido
+  function mideR(r) {
+    const g = grR(),
+      ns = r.d.p.map((k) => ({ id: g.ali(k), n: g.N.get(g.ali(k)) })),
+      ps = []
+    ns.forEach((x) => (x.a = x.n && ancR(x.id)))
+    for (let i = 1; i < ns.length; i++) {
+      const a = ns[i - 1],
+        b = ns[i],
+        id = a.id + ">" + b.id,
+        m = RC["s" + id] || 0,
+        s = { id, a, b, m }
+      if (!a.n || !b.n || !g.F.has(id)) s.e = "viejo"
+      else if (!a.a || !b.a) s.e = "falta"
+      else if (a.a.u && a.a.u === b.a.u) s.e = "den"
+      else if (a.a.l.some((k) => b.a.l.includes(k))) (s.e = "ok"), (s.mis = 1)
+      else {
+        s.u = uneR(a.a, b.a)
+        s.e = s.u.ok ? "ok" : "no"
+      }
+      s.r = s.e === "ok" ? (m ? "si" : "prop") : s.e === "no" ? (m === 2 ? "igual" : m === 1 ? "corte" : "no") : s.e
+      ps.push(s)
+    }
+    const c = (k) => ps.filter((s) => k.includes(s.r)).length
+    return { r, ns, ps, si: c(["si", "igual"]), prop: c(["prop"]), den: c(["den"]), mal: c(["no", "falta", "corte", "viejo"]), corte: c(["corte"]) }
+  }
+  const resR = (m) =>
+    m.mal
+      ? `${m.corte ? "Se cortó. " : ""}${m.mal === 1 ? "Falta resolver 1 paso" : `Faltan resolver ${m.mal} pasos`} de ${m.ps.length}`
+      : m.prop
+        ? `${m.prop === 1 ? "Queda 1 paso" : `Quedan ${m.prop} pasos`} por confirmar`
+        : m.den
+          ? m.den === m.ps.length ? "Todo queda adentro de una masa sin abrir" : `Resuelto. ${m.den === 1 ? "1 paso queda" : m.den + " pasos quedan"} adentro de una masa sin abrir`
+          : "Completo"
+  // elementos de la mesa que podrían ser ese paso, el más cercano a sus vecinos primero
+  function sugR(m, i) {
+    const x = m.ns[i],
+      t = TIY[x.n.t] || []
+    if (!t.length || (x.a && x.a.a) || x.n.t === "calle") return null
+    const usa = new Set(m.ns.flatMap((o) => (o !== x && o.a && o.a.a ? o.a.l : []))),
+      ve = [m.ns[i - 1], m.ns[i + 1]].flatMap((o) => (o && o.a ? o.a.l : [])).map(geR).filter(Boolean)
+    if (!ve.length) return null
+    const l = Y.filter((y) => t.includes(y.t) && !usa.has("y" + y.k))
+      .map((y) => {
+        const g = geR("y" + y.k)
+        return { k: "y" + y.k, d: Math.min(...ve.map((v) => (Math.max(v.a, g.a) <= Math.min(v.b, g.b) ? juR(v, g).d : 60))) }
+      })
+      .sort((a, b) => a.d - b.d)
+    return l[0] && l[0].d <= 5 ? l[0].k : null
+  }
+  const ES_R = { si: ["✓", "Confirmado"], igual: ["✓", "Vale igual, decidido por ustedes"], prop: ["?", "Conecta. Falta confirmar"], den: ["–", "Adentro de la misma masa, sin abrir"], no: ["!", ""], corte: ["!", "Estaba confirmado y se cortó"], falta: ["!", ""], viejo: ["!", "El esquema cambió"] }
+  const porR = (s) => {
+    if (s.r === "falta") return "Falta ubicar " + (s.a.a ? s.b : s.a).n.n.toLowerCase()
+    if (s.e === "ok" && s.u && s.u.via.length) return `${ES_R[s.r][1]}. Por ${s.u.via.map(nyR).join(" y ")}`
+    if (s.e !== "no") return ES_R[s.r][1]
+    const c = s.u.cerca,
+      may = (t) => t[0].toUpperCase() + t.slice(1),
+      t = c ? `${may(coR(c.k))} queda a ${n0.format(Math.max(1, c.d))} m de ${coR(c.h)}, en ${nom(c.l).toLowerCase()}` : "Están en distinto nivel: falta una rampa, escalera o núcleo que los una"
+    return s.r === "igual" ? ES_R.igual[1] : (s.r === "corte" ? ES_R.corte[1] + ". " : "") + t
+  }
+  function panelR() {
+    const l = recR()
+    if (rs && !l.some((r) => r.id === rs)) rs = null
+    const b = $("ban"),
+      arriba = b.scrollTop
+    if (!rs) {
+      const M = l.map(mideR),
+        gru = new Map()
+      for (const m of M) (gru.get(m.r.d.q) || gru.set(m.r.d.q, []).get(m.r.d.q)).push(m)
+      b.innerHTML = `<div class="ent"><h3>Recorridos en ${esc(act().n)}</h3><p class="s">${l.length ? "Vienen de los esquemas. Elegí uno para verlo en el plano y resolver sus pasos." : "Todavía no hay recorridos. En los esquemas, hacé doble clic en un espacio para guardar cómo se llega."}</p>${[...gru]
+        .map(([q, g]) => `<h3>${esc(RQ.per(q).n)}</h3><div class="rR">${g.map((m) => `<button data-rr="${esc(m.r.id)}"><i style="background:${RQ.per(q).c}"></i><span><b>${esc(m.r.d.n)}</b><small class="${m.mal ? "mal" : ""}">${esc(resR(m))}</small></span></button>`).join("")}</div>`)
+        .join("")}<p style="margin-top:14px"><a href="diagramas.html" style="color:var(--link)">Ir a los esquemas</a></p></div>`
+      b.querySelectorAll("[data-rr]").forEach((x) => (x.onclick = () => eligeR(x.dataset.rr)))
+      return
+    }
+    const r = l.find((r) => r.id === rs),
+      m = mideR(r),
+      li = []
+    m.ns.forEach((x, i) => {
+      if (i) {
+        const s = m.ps[i - 1]
+        li.push(
+          `<div class="pR ${s.r}"><i>${ES_R[s.r][0]}</i><span>${esc(porR(s))}</span>${s.r === "prop" ? `<button data-ok="${esc(s.id)}">Confirmar</button>` : s.r === "no" || s.r === "corte" ? `<button data-ig="${esc(s.id)}">Vale igual</button>` : s.r === "si" || s.r === "igual" ? `<button data-qu="${esc(s.id)}" aria-label="Quitar la confirmación">Quitar</button>` : ""}</div>`,
+        )
+      }
+      if (!x.n) return li.push('<div class="nR"><b>Un paso que ya no está en los esquemas</b></div>')
+      const g = sugR(m, i),
+        ub = x.a ? (x.a.u ? "Adentro de " + E[x.a.u].n + ", " + [...new Set(x.a.l.map((k) => nom(geR(k).a).toLowerCase()))].join(" y ") : x.n.t === "calle" && !x.a.a ? "Desde la línea municipal" : [...new Set(x.a.l.map(nyR))].join("; ")) : "Sin ubicar"
+      li.push(
+        `<div class="nR${x.a ? "" : " mal"}"><b>${esc(x.n.n)}</b><small>${esc(ub)}</small>${g ? `<p>¿Es ${esc(nyR(g))}? <button data-us="${esc(x.id)}|${g}">Sí, usarla</button></p>` : ""}<div class="fila"><button data-ub="${esc(x.id)}">${x.a && x.a.a ? "Cambiar" : "Ubicar en el plano"}</button>${x.a && x.a.a ? `<button data-so="${esc(x.id)}">Quitar</button>` : ""}${!x.a && x.n.u && x.n.f ? `<button data-tr="${esc(abierto(x.n.u.id) ? x.n.f : x.n.u.id)}">Traer de la mesa auxiliar</button>` : ""}</div></div>`,
+      )
+    })
+    b.innerHTML = `<div class="ent"><div class="fila"><button id="rV">‹ Todos</button><button id="rA">Acercar</button>${m.prop > 1 ? `<button id="rC" class="pri">Confirmar los ${m.prop} que conectan</button>` : ""}</div><h3>${esc(r.d.n)}</h3><p class="s">${esc(RQ.per(r.d.q).n)}. ${esc(resR(m))}.</p><div class="lR" style="--rc:${RQ.per(r.d.q).c}">${li.join("")}</div></div>`
+    b.scrollTop = arriba
+    const pon = (f) => {
+      marca()
+      f()
+      cambio()
+    }
+    $("rV").onclick = () => eligeR(null)
+    $("rA").onclick = acercaR
+    if ($("rC")) $("rC").onclick = () => pon(() => m.ps.forEach((s) => s.r === "prop" && (RC["s" + s.id] = 1)))
+    const oye = (a, f) => b.querySelectorAll(`[data-${a}]`).forEach((x) => (x.onclick = () => f(x.dataset[a])))
+    oye("ok", (k) => pon(() => (RC["s" + k] = 1)))
+    oye("ig", (k) => pon(() => (RC["s" + k] = 2)))
+    oye("qu", (k) => pon(() => delete RC["s" + k]))
+    oye("so", (k) => pon(() => delete RC["n" + k]))
+    oye("us", (k) => pon(() => (RC["n" + k.split("|")[0]] = [k.split("|")[1]])))
+    oye("ub", (k) => ubicaR(k))
+    oye("tr", (e) => {
+      $("tP").click()
+      $("sec").value = E[e].u.s.id
+      auxiliar()
+      elegir(e)
+    })
+  }
+  function eligeR(k) {
+    rs = k
+    if (pest !== "R") {
+      pest = "R"
+      if (esN) esN = 0
+    }
+    elegir(null)
+    auxiliar()
+    $("ban").scrollTop = 0
+    pinta()
+    if (esc3) arma3()
+  }
+  // lo que hay que dibujar: una línea por elementos, con su altura
+  function lineaR(m) {
+    const T1 = []
+    const cen = (g) => (g.ab ? g.q[Math.floor(g.q.length / 2)] : g.p ? [g.p.x, g.p.y] : g.y.p[0]),
+      add = (p, l, f) => p && T1.push({ x: p[0], y: p[1], l, f }),
+      // recorre un elemento desde donde entra hasta donde sale
+      por = (k, q, l0, p, l1) => {
+        const g = geR(k)
+        if (!g || !q || !p) return
+        if (g.y && VER[g.y.t] && l0 !== l1) {
+          const su = l1 > l0,
+            ls = Array.from({ length: Math.abs(l1 - l0) }, (_, i) => (su ? l0 + i : l0 - 1 - i))
+          if (g.y.t === "nuc") return add(g.y.p[0], l0), add(g.y.p[0], l1)
+          if (g.y.e) {
+            for (const l of ls) {
+              const c = piezas(g.y, l).cm.map((c) => [aM(g.y, c), l + c[2]])
+              ;(su ? c : c.reverse()).forEach((c) => add(c[0], c[1]))
+            }
+            return
+          }
+          const c = g.q.map((q, i) => [q, g.a + ((g.b - g.a) * i) / (g.q.length - 1)]).filter((c) => c[1] >= Math.min(l0, l1) && c[1] <= Math.max(l0, l1))
+          return (su ? c : c.reverse()).forEach((c) => add(c[0], c[1]))
+        }
+        if (g.ab && g.q.length > 1 && g.y) {
+          // sobre una circulación se sigue su trazado
+          const en = (p) => {
+              let m = { d: 1e9 },
+                s = 0
+              laR(g).forEach(([a, b]) => {
+                const c = segR(p, a, b),
+                  d = Math.hypot(c[0] - p[0], c[1] - p[1])
+                if (d < m.d) m = { d, s: s + Math.hypot(c[0] - a[0], c[1] - a[1]) }
+                s += Math.hypot(b[0] - a[0], b[1] - a[1])
+              })
+              return m.s / (s || 1)
+            },
+            a = en(q),
+            b = en(p),
+            c = tramo(g.q, Math.min(a, b), Math.max(a, b))
+          return (a <= b ? c : c.reverse()).forEach((c) => add(c, l0))
+        }
+        add(l0 === l1 || !g.p ? null : cen(g), (l0 + l1) / 2)
+      }
+    let ult = null // último elemento y por dónde se entró
+    const ini = (x) => {
+      const k = x.a.l[0],
+        g = geR(k)
+      ult = { k, q: null, l: g.a }
+      return g
+    }
+    m.ns.forEach((x, i) => {
+      if (!i) return
+      const s = m.ps[i - 1]
+      if (s.e === "ok" && s.u) {
+        const c = s.u.c
+        if (ult && ult.q && ult.k === c[0].k) por(ult.k, ult.q, ult.l, c[0].p, c[0].s)
+        else if (c[0].k !== "calle") add(cen(geR(c[0].k)), c[0].s, i === 1 ? 1 : 0)
+        add(c[0].p, c[0].s, c[0].k === "calle" ? 1 : 0)
+        for (let j = 1; j < c.length; j++) {
+          add(c[j].q, c[j].l)
+          if (j < c.length - 1) por(c[j].k, c[j].q, c[j].l, c[j].p, c[j].s), add(c[j].p, c[j].s)
+        }
+        const f = c[c.length - 1]
+        ult = { k: f.k, q: f.q, l: f.l }
+        T1[T1.length - 1].f = 1
+      } else if (s.e === "no") {
+        // falta la conexión: se marca con trazo cortado
+        const a = s.u.cerca,
+          A1 = geR(s.a.a.l[0]),
+          B1 = geR(s.b.a.l[0]),
+          p = a ? a.p : A1.k === "calle" ? juR(A1, B1).p : cen(A1),
+          q = a ? a.q : cen(B1),
+          l = a ? a.l : B1.a
+        add(p, a ? a.l : A1.a, i === 1 ? 1 : 0)
+        add(q, l)
+        T1[T1.length - 1].no = 1
+        T1[T1.length - 1].f = 1
+        ult = { k: a ? a.h : B1.k, q, l }
+      } else if (s.e === "falta") ult = null
+    })
+    // si el recorrido termina adentro de una masa, llega hasta su centro
+    const z = m.ns[m.ns.length - 1]
+    if (z.a && T1.length) {
+      const g = geR(z.a.l[0])
+      if (g && g.p) {
+        add(cen(g), ult && ult.k === z.a.l[0] ? ult.l : g.a)
+        T1[T1.length - 1].f = 2
+      }
+    }
+    return T1.filter((t, i) => !i || t.no || t.f || Math.hypot(t.x - T1[i - 1].x, t.y - T1[i - 1].y) > 0.05 || t.l !== T1[i - 1].l)
+  }
+  const activoR = () => {
+    if (!RQ || pest !== "R" || !rs || modo !== "ed") return null
+    const r = fR.find((r) => r.id === rs)
+    return r ? { c: RQ.per(r.d.q).c, t: lineaR(mideR(r)) } : null
+  }
+  function pintaR() {
+    let g = $("rutR")
+    if (!RQ) return
+    if (!g) {
+      g = document.createElementNS(NS, "g")
+      g.id = "rutR"
+      g.setAttribute("pointer-events", "none")
+      $("v").insertBefore(g, $("hd"))
+    }
+    dR = activoR()
+    if (!dR || esc3 || !dR.t.length) return (g.innerHTML = "")
+    const z = V.z,
+      { t, c } = dR
+    let h = "",
+      halo = ""
+    for (let i = 1; i < t.length; i++) {
+      const a = t[i - 1],
+        b = t[i],
+        en = Math.min(a.l, b.l) <= nl && Math.max(a.l, b.l) >= nl,
+        d = `M${a.x} ${a.y}L${b.x} ${b.y}`
+      halo += `<path d="${d}" fill="none" style="stroke:var(--bg)" stroke-opacity="${en ? 0.9 : 0.5}" stroke-width="9" stroke-linecap="round" ${NV}/>`
+      h += `<path d="${d}" fill="none" stroke="${c}" stroke-opacity="${en ? 1 : 0.4}" stroke-width="${b.no ? 3 : 5}" ${b.no ? 'stroke-dasharray="3 9"' : ""} stroke-linecap="round" ${NV}/>`
+    }
+    t.forEach((p, i) => {
+      if (p.f) h += `<circle cx="${p.x}" cy="${p.y}" r="${(p.f === 2 || !i ? 8 : 5) / z}" fill="${p.f === 2 ? c : "var(--bg)"}" stroke="${c}" stroke-width="3" ${NV}/>`
+      const q = t[i - 1]
+      if (q && Math.floor(q.l) !== Math.floor(p.l) && Number.isInteger(p.l)) h += `<text x="${p.x + 10 / z}" y="${p.y - 10 / z}" font-size="${12 / z}" style="text-anchor:start;fill:${c};paint-order:stroke;stroke:var(--bg);stroke-width:${4 / z}">${esc(nom(p.l))}</text>`
+    })
+    g.innerHTML = halo + h
+  }
+  const altR = (l) => {
+    const a = Math.floor(l)
+    return alt(a) + (l > a ? (alt(a + 1) - alt(a)) * (l - a) : 0) + 1.2
+  }
+  function ruta3() {
+    const d = activoR()
+    if (!d || d.t.length < 2 || cA()) return
+    const n0 = gr.children.length,
+      col = d.c
+    for (let i = 1; i < d.t.length; i++) {
+      const a = d.t[i - 1],
+        b = d.t[i],
+        q = [a, b].map((p) => [p.x, p.y, altR(p.l)])
+      if (b.no) {
+        const L = Math.hypot(q[1][0] - q[0][0], q[1][1] - q[0][1], q[1][2] - q[0][2]),
+          k = Math.max(2, Math.round(L / 5)),
+          f = (t) => q[0].map((v, j) => v + (q[1][j] - v) * t)
+        for (let j = 0; j < k; j++) tubo([f(j / k), f((j + 0.45) / k)], 0.5, col, 1, {})
+      } else tubo(q, 0.9, col, 1, {}, i === d.t.length - 1 ? 1 : 0)
+    }
+    for (const p of d.t)
+      if (p.f) {
+        const m = new T.Mesh(new T.SphereGeometry(p.f === 2 ? 2.6 : 1.7, 16, 12), new T.MeshBasicMaterial({ color: col, transparent: true }))
+        m.position.set(p.x, altR(p.l), p.y)
+        gr.add(m)
+      }
+    // se ve siempre, aunque quede atrás de una masa, y no estorba al tocar
+    gr.children.slice(n0).forEach((m) => {
+      m.renderOrder = 20
+      m.material.depthTest = false
+      m.raycast = () => {}
+    })
+  }
+  function acercaR() {
+    const d = activoR()
+    if (!d || !d.t.length) return avisar("Primero ubicá algún paso.")
+    const x = d.t.map((p) => p.x),
+      y = d.t.map((p) => p.y),
+      c = [(Math.min(...x) + Math.max(...x)) / 2, (Math.min(...y) + Math.max(...y)) / 2],
+      an = Math.max(...x) - Math.min(...x),
+      al = Math.max(...y) - Math.min(...y)
+    if (esc3 && !cA()) {
+      const l = d.t.map((p) => altR(p.l))
+      Object.assign(ob, { x: c[0], z: c[1], y: (Math.min(...l) + Math.max(...l)) / 2, d: Math.max(190, Math.hypot(an, al) * 2.4) })
+      return dib3()
+    }
+    const k = Math.min(5, W / (an + 40), A / (al + 40)) * 0.85
+    V = { x: -c[0] * k, y: -c[1] * k, z: k }
+    pinta()
+  }
+  // ubicar un paso: se toca una masa, un símbolo o un lugar vacío
+  function ubicaR(id) {
+    if (esc3) dos()
+    elegir(null)
+    aR = id
+    const n = grR().N.get(id)
+    $("avR").hidden = false
+    $("avR").firstElementChild.textContent = `Tocá dónde está “${n.n}”: una masa, un símbolo o un lugar libre, en ${nom(nl).toLowerCase()}.`
+    $("svg").style.cursor = "crosshair"
+    if (innerWidth <= 820) document.body.classList.add("fi")
+  }
+  const finR = () => {
+    aR = null
+    $("avR").hidden = true
+    $("svg").style.cursor = ""
+    document.body.classList.toggle("fi", !$("ficha").hidden)
+  }
+  const enR = (p) => {
+    const g = { q: [p], ab: 1 },
+      y = Y.filter((y) => y.t !== "eje" && nl >= y.a && nl <= y.b)
+        .map((y) => ["y" + y.k, juR(g, geR("y" + y.k)).d])
+        .sort((a, b) => a[1] - b[1])[0]
+    if (y && y[1] <= 9 / V.z) return y[0]
+    const m = P.filter((q) => lp(q) === nl && dentro(p, cir3(q))).sort((a, b) => a.m - b.m)[0]
+    return m ? "p" + m.k : `@${p[0].toFixed(1)},${p[1].toFixed(1)},${nl}`
+  }
+  if (RQ) {
+    const av = document.createElement("div")
+    av.id = "avR"
+    av.hidden = true
+    av.innerHTML = '<span role="status"></span><button>Cancelar</button>'
+    $("esc").append(av)
+    av.lastElementChild.onclick = finR
+    let p0 = null
+    $("svg").addEventListener(
+      "pointerdown",
+      (e) => {
+        if (!aR || e.button) return
+        p0 = [e.clientX, e.clientY]
+        if (e.target.closest("[data-k],[data-s],[data-h],.p,.sm,.h")) e.stopImmediatePropagation()
+      },
+      true,
+    )
+    $("svg").addEventListener(
+      "click",
+      (e) => {
+        if (!aR || !p0 || Math.hypot(e.clientX - p0[0], e.clientY - p0[1]) > 6) return
+        e.stopImmediatePropagation()
+        const k = enR(mun(...loc(e))),
+          id = aR,
+          n = grR().N.get(id).n
+        finR()
+        marca()
+        RC["n" + id] = [k]
+        cambio()
+        avisar(`${n}: ${nyR(k)}.`)
+      },
+      true,
+    )
+    addEventListener("keydown", (e) => e.key === "Escape" && aR && (e.stopImmediatePropagation(), finR()), true)
+    // si alguien cambia los esquemas, los recorridos se actualizan solos
+    let t = 0
+    const otra = () => {
+      clearTimeout(t)
+      t = setTimeout(async () => {
+        try {
+          fR = await WEB.nube.diagTodo()
+          gR = null
+          if (pest === "R") {
+            panelR()
+            pinta()
+            if (esc3) arma3()
+          }
+        } catch (e) {}
+      }, 500)
+    }
+    WEB.nube.oye("diagramas", otra, otra)
+  }
+  // en la ficha de una masa o un símbolo: qué recorridos pasan por ahí
+  function fichaRe() {
+    if (!RQ || modo !== "ed" || $("ficha").hidden || ms.size) return
+    const k = typeof sel === "number" ? "p" + sel : si ? "y" + si : null
+    if (!k || (geR(k) || {}).p === undefined && !si) return
+    const l = recR().filter((r) => mideR(r).ps.some((s) => [s.a, s.b].some((x) => x.a && x.a.l.includes(k)) || (s.u && s.u.ok && s.u.via.includes(k))))
+    if (!l.length) return
+    const d = document.createElement("div")
+    d.className = "rR"
+    d.innerHTML = `<p class="s">Recorridos que pasan por acá</p>${l.map((r) => `<button data-rr="${esc(r.id)}"><i style="background:${RQ.per(r.d.q).c}"></i><span>${esc(r.d.n)}</span></button>`).join("")}`
+    d.querySelectorAll("button").forEach((b) => (b.onclick = () => eligeR(b.dataset.rr)))
+    $("ficha").append(d)
   }
   function medir() {
     const b = $("esc").getBoundingClientRect()

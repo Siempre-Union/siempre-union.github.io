@@ -15,9 +15,9 @@
     if (!CAU.lista) return cartel("La base todavía no está conectada.", ["Volver", "./"])
     const yo = await CAU.yo()
     if (!yo) return location.replace("./?a=" + encodeURIComponent("mesa.html" + location.search))
-    const [d, filas] = await Promise.all([CAU.datos(), CAU.alternativas()])
+    const [d, filas, diagramas] = await Promise.all([CAU.datos(), CAU.alternativas(), CAU.diagTodo()])
     if (!d.programa || !d.base || !d.existente) return cartel("Faltan los datos de la mesa. Se cargan una sola vez desde los entregables.", ["Ir a cargarlos", "./"])
-    window.CAU_DATOS = { programa: JSON.parse(d.programa), base: JSON.parse(d.base), existente: JSON.parse(d.existente), secuencia: d.secuencia || "" }
+    window.CAU_DATOS = { programa: JSON.parse(d.programa), base: JSON.parse(d.base), existente: JSON.parse(d.existente), secuencia: d.secuencia || "", diagramas }
     window.CAU_WEB = { nube: CAU, yo, filas }
     const s = document.createElement("script")
     s.src = "mesa.js"

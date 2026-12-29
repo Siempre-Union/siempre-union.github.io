@@ -35,7 +35,13 @@
     ap = new Map(),
     arr = null,
     cola = false,
-    turno = 0
+    turno = 0,
+    TD = new Map(), // pasos, partes, flechas y recorridos de todos los sectores
+    G0 = null,
+    via = [], // recorrido resaltado
+    tq = { k: null, t: 0 }
+  const G = () => (G0 = G0 || REC.grafo(S, [...TD.values()])),
+    trae = (id) => I.get(id) || TD.get(id)
   try {
     pend = new Map(JSON.parse(localStorage.getItem(CLAVE) || "[]"))
   } catch (e) {}
@@ -93,12 +99,15 @@
   }
   addEventListener("online", sube)
   const pon = (id, f) => {
-    f ? I.set(id, f) : I.delete(id)
+    const t = f || trae(id)
+    if (t && t.tipo !== "lugar") (f ? TD.set(id, f) : TD.delete(id)), (G0 = null)
+    if (f && f.sector === sec.id) I.set(id, f)
+    else I.delete(id)
     pend.set(id, f || null)
   }
   // c = [[id, fila nueva o null]]
   function haz(c, sinHist) {
-    const h = c.map(([id, f]) => [id, I.get(id) || null, f || null])
+    const h = c.map(([id, f]) => [id, trae(id) || null, f || null])
     c.forEach(([id, f]) => pon(id, f))
     if (!sinHist) {
       atras.push(h)
@@ -166,8 +175,9 @@
     for (const r of I.values())
       if (r.tipo === "paso") {
         const c = r.d.t === "calle",
-          t = corta(r.d.n, 16)
-        N.set(r.id, { k: r.id, n: r.d.n, x0: true, calle: c, t, w: c ? 30 : Math.max(...t.map((x) => x.length)) * 7 + 26, ar: c ? Math.max(80, r.d.n.length * 4.6 + 14) : t.length * 8 + 9 })
+          t = corta(r.d.n, 16),
+          u = r.d.u != null && sec.u[r.d.u] ? r.d.u : null
+        N.set(r.id, { k: r.id, n: r.d.n, x0: true, calle: c, tp: r.d.t, r: r.d.r, u, m: 0, t, w: c ? 30 : Math.max(...t.map((x) => x.length)) * 7 + 26, ar: c ? Math.max(80, r.d.n.length * 4.6 + 14) : t.length * 8 + 9 })
         const n = N.get(r.id)
         n.ab = n.ar
       }
@@ -314,8 +324,8 @@
     const fi = ubic(cols)
     fi.L.forEach((p, k) => L.set(k, p))
     const fin = fi.W,
-      ex = [...N.values()].filter((n) => n.x0),
-      sale = (n) => n.d > 0 && !n.otro && !F.some((f) => f.a === n.k) && F.some((f) => f.b === n.k && !N.get(f.a).x0),
+      ex = [...N.values()].filter((n) => n.x0 && n.u == null),
+      sale = (n) => n.d > 0 && !n.otro && !F.some((f) => f.a === n.k) && F.some((f) => f.b === n.k && N.get(f.a).u != null),
       vec = (n) => {
         const l = F.filter((f) => f.a === n.k || f.b === n.k)
           .map((f) => L.get(f.a === n.k ? f.b : f.a))
@@ -332,7 +342,7 @@
       }
     pone(ex.filter(sale), fin + 130)
     // un paso entre dos espacios va debajo, a mitad de camino
-    const medio = ex.filter((n) => !sale(n) && F.some((f) => f.b === n.k && !N.get(f.a).x0)),
+    const medio = ex.filter((n) => !sale(n) && F.some((f) => f.b === n.k && N.get(f.a).u != null)),
       piso = Math.max(...fi.R.map((r) => r[4]))
     medio.forEach((n, i) => {
       const l = F.filter((f) => f.a === n.k || f.b === n.k).map((f) => L.get(f.a === n.k ? f.b : f.a)).filter(Boolean)
@@ -355,8 +365,8 @@
       sin.forEach((n) => {
         let p = L.get(n.k)
         if (!todas) {
-          const h = [...N.values()].filter((o) => o.x != null && (n.x0 ? true : o.u === n.u))
-          if (h.length) p = n.x0 ? [Math.min(...h.map((o) => o.x)) - 60, Math.max(...h.map((o) => o.y)) + 120] : [h[h.length - 1].x + 20, Math.max(...h.map((o) => o.y + o.ab)) + 40]
+          const h = [...N.values()].filter((o) => o.x != null && (n.u == null ? true : o.u === n.u))
+          if (h.length) p = n.u == null ? [Math.min(...h.map((o) => o.x)) - 60, Math.max(...h.map((o) => o.y)) + 120] : [h[h.length - 1].x + 20, Math.max(...h.map((o) => o.y + o.ab)) + 40]
         }
         n.x = p[0]
         n.y = p[1]
@@ -367,7 +377,7 @@
         sube()
       }
     }
-    if (sel && !N.has(sel) && !F.some((f) => f.id === sel)) sel = null
+    if (sel && !N.has(sel) && !F.some((f) => f.id === sel) && !(TD.get(sel) && TD.get(sel).tipo === "recorrido")) sel = null
     dibuja()
     panel()
     $("un").disabled = !atras.length
@@ -375,7 +385,7 @@
   }
 
   // ---------- dibujo
-  const CSS = `text{font-family:Poppins,system-ui,sans-serif;text-anchor:middle;pointer-events:none}.caja{fill:var(--piso);stroke:var(--line)}.tc{text-anchor:start;font-size:14px;font-weight:600;fill:var(--mut);pointer-events:auto;cursor:move}.b{fill:var(--ink);stroke:var(--ink);stroke-width:1.6}.ci .b{fill:var(--bg);stroke-dasharray:6 4}.n{font-size:12.5px;font-weight:600;fill:var(--ink)}.m{font-size:12px;fill:var(--mut)}.ha text{paint-order:stroke;stroke:var(--piso);stroke-width:5;stroke-linejoin:round}.den .n,.den .m{fill:var(--bg)}.ci .n{fill:var(--ink)}.ci .m{fill:var(--mut)}.pa{fill:var(--bg);stroke:var(--mut);stroke-width:1.5}.ca{fill:var(--calle)}.ct{fill:#fff;font-size:13px;font-weight:600}.fl{fill:none;stroke:var(--fle);stroke-width:1.7}.sug{stroke-dasharray:3 5}.pu{fill:var(--fle)}.lm{stroke:var(--ink);stroke-width:1.6;stroke-dasharray:14 5 2 5}.lt{font-size:12px;fill:var(--mut)}.toca{stroke:transparent;stroke-width:18;fill:none;cursor:pointer}.apaga{opacity:.18}.ruta .fl{stroke:var(--red);stroke-width:3;stroke-dasharray:none}.ruta .pu{fill:var(--red)}.g{cursor:move}.sel .b,.sel .pa,.sel .ca{stroke:var(--red);stroke-width:4;stroke-dasharray:none}.fsel .fl{stroke:var(--red);stroke-width:3}.fsel .pu{fill:var(--red)}.asa{fill:var(--red);cursor:crosshair}.as{fill:none;stroke:#fff;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}.nueva{stroke:var(--red);stroke-width:2.5;fill:none;pointer-events:none}`
+  const CSS = `text{font-family:Poppins,system-ui,sans-serif;text-anchor:middle;pointer-events:none}.caja{fill:var(--piso);stroke:var(--line)}.tc{text-anchor:start;font-size:14px;font-weight:600;fill:var(--mut);pointer-events:auto;cursor:move}.b{fill:var(--ink);stroke:var(--ink);stroke-width:1.6}.ci .b{fill:var(--bg);stroke-dasharray:6 4}.n{font-size:12.5px;font-weight:600;fill:var(--ink)}.m{font-size:12px;fill:var(--mut)}.ha text{paint-order:stroke;stroke:var(--piso);stroke-width:5;stroke-linejoin:round}.den .n,.den .m{fill:var(--bg)}.ci .n{fill:var(--ink)}.ci .m{fill:var(--mut)}.pa{fill:var(--bg);stroke:var(--mut);stroke-width:1.5}.ca{fill:var(--calle)}.ct{fill:#fff;font-size:13px;font-weight:600}.fl{fill:none;stroke:var(--fle);stroke-width:1.7}.sug{stroke-dasharray:3 5}.pu{fill:var(--fle)}.lm{stroke:var(--ink);stroke-width:1.6;stroke-dasharray:14 5 2 5}.lt{font-size:12px;fill:var(--mut)}.toca{stroke:transparent;stroke-width:18;fill:none;cursor:pointer}.apaga{opacity:.18}.ruta .fl{stroke:var(--rt,var(--red));stroke-width:3;stroke-dasharray:none}.ruta .pu{fill:var(--rt,var(--red))}.g{cursor:move}.sel .b,.sel .pa,.sel .ca{stroke:var(--red);stroke-width:4;stroke-dasharray:none}.fsel .fl{stroke:var(--red);stroke-width:3}.fsel .pu{fill:var(--red)}.asa{fill:var(--red);cursor:crosshair}.as{fill:none;stroke:#fff;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}.nueva{stroke:var(--red);stroke-width:2.5;fill:none;pointer-events:none}`
   const VAR = "--fle:light-dark(#55575f,#b9bbc6);--calle:light-dark(#6b6c78,#5a5c68)"
   const borde = (n, dx, dy, ex = 0) => {
     const d = Math.hypot(dx, dy) || 1
@@ -404,6 +414,10 @@
     return `M${x2.toFixed(1)} ${y2.toFixed(1)}L${f(0.42, 10)}L${f(-0.42, 10)}Z`
   }
   const caminoA = (k) => {
+    const c = REC.caminos(G(), k, 1)[0]
+    return c || []
+  }
+  const caminoLocal = (k) => {
     const o = []
     for (let n = N.get(k); n; n = n.de && N.get(n.de)) o.unshift(n.k)
     return o
@@ -423,9 +437,12 @@
       .filter(Boolean)
   function cuerpo() {
     const nodo = sel && N.get(sel),
-      ca = nodo ? caminoA(sel) : [],
-      ru = new Set(ca.slice(1).map((k, i) => "e:" + ca[i] + ">" + k)),
-      cerca = new Set(ca)
+      rec = sel && TD.get(sel) && TD.get(sel).tipo === "recorrido" ? TD.get(sel) : null,
+      g = G(),
+      ca = (via = nodo ? caminoA(sel) : rec ? rec.d.p.map(g.ali) : []),
+      ru = new Set(ca.slice(1).map((k, i) => ca[i] + ">" + k)),
+      cerca = new Set([...N.keys()].filter((k) => ca.includes(g.ali(k)))),
+      ap = !!(nodo || rec)
     if (nodo) F.forEach((f) => (f.a === sel && cerca.add(f.b), f.b === sel && cerca.add(f.a)))
     let h = ""
     for (const c of marcos()) {
@@ -450,12 +467,12 @@
       const t = tramo(N.get(f.a), N.get(f.b))
       if (!t) continue
       const d = `M${t[0].toFixed(1)} ${t[1].toFixed(1)}L${t[2].toFixed(1)} ${t[3].toFixed(1)}`,
-        r = ru.has(f.id)
-      h += `<g data-f="${esc(f.id)}" class="${f.id === sel ? "fsel" : r ? "ruta" : nodo && f.a !== sel && f.b !== sel ? "apaga" : ""}"><path class="fl ${f.s ? "sug" : ""}" d="${d}"/><path class="pu" d="${punta(t)}"/><path class="toca" d="${d}"/></g>`
+        r = ru.has(g.ali(f.a) + ">" + g.ali(f.b))
+      h += `<g data-f="${esc(f.id)}" class="${f.id === sel ? "fsel" : r ? "ruta" : ap && f.a !== sel && f.b !== sel ? "apaga" : ""}"><path class="fl ${f.s ? "sug" : ""}" d="${d}"/><path class="pu" d="${punta(t)}"/><path class="toca" d="${d}"/></g>`
     }
     for (const n of N.values()) {
-      const c = `g ${n.ci ? "ci" : ""} ${n.den ? "den" : n.x0 ? "" : "ha"} ${n.k === sel || (traza && traza.a === n.k) ? "sel" : ""} ${nodo && !cerca.has(n.k) && !traza ? "apaga" : ""}`
-      h += `<g data-k="${esc(n.k)}" class="${c}" transform="translate(${n.x} ${n.y})" tabindex="0" role="button" aria-label="${esc(n.n + (n.m ? ", " + m2(n.m) : ""))}">`
+      const c = `g ${n.ci ? "ci" : ""} ${n.den ? "den" : n.x0 ? "" : "ha"} ${n.k === sel || (traza && traza.a === n.k) ? "sel" : ""} ${ap && !cerca.has(n.k) && !traza ? "apaga" : ""}`
+      h += `<g data-k="${esc(n.k)}" class="${c}" transform="translate(${n.x} ${n.y})" tabindex="0" role="button" aria-label="${esc((n.r && G().N.has(n.r) ? "De otro sector: " : "") + n.n + (n.m ? ", " + m2(n.m) : ""))}">`
       if (n.calle) h += `<rect class="ca" x="-15" y="${-n.ar}" width="30" height="${n.ar * 2}" rx="6"/><text class="ct" transform="rotate(-90)" y="5">${esc(n.n)}</text>`
       else if (n.x0) h += `<rect class="pa" x="${-n.w / 2}" y="${-n.ar}" width="${n.w}" height="${n.ar * 2}" rx="14"/>` + n.t.map((t, i) => `<text class="n" y="${(i - (n.t.length - 1) / 2) * 16 + 4.5}">${esc(t)}</text>`).join("")
       else {
@@ -468,7 +485,7 @@
   }
   function dibuja() {
     if (!sec) return
-    let h = `<style>${CSS}</style><g id="mu" style="${VAR}" transform="translate(${v.x} ${v.y}) scale(${v.z})">` + cuerpo()
+    let h = `<style>${CSS}</style><g id="mu" style="${VAR};${TD.get(sel) && TD.get(sel).tipo === "recorrido" ? "--rt:" + REC.per(TD.get(sel).d.q).c : ""}" transform="translate(${v.x} ${v.y}) scale(${v.z})">` + cuerpo()
     const n = sel && N.get(sel)
     if (n && !traza) {
       const x = n.x + (n.x0 ? n.w / 2 : n.r) + 20
@@ -507,18 +524,41 @@
   }
 
   // ---------- panel
+  const listaP = (c, t) => {
+    const g = G()
+    let a = null
+    return c.length > 1
+      ? `<h3>${t}</h3><ol>${c
+          .map((x, i) => {
+            const n = g.N.get(x)
+            if (!n) return "<li>Un paso que ya no está</li>"
+            const s = n.s !== a && !(n.t === "calle") && n.s !== sec ? n.s.n : ""
+            if (n.t !== "calle") a = n.s
+            return `<li>${esc(n.n)}${n.t !== "espacio" && n.t !== "calle" && n.t !== "paso" ? ` <small>${esc(REC.TIPOS[n.t].toLowerCase())}</small>` : ""}${s ? `<br><small>${esc(s)}</small>` : ""}${i && !g.F.has(g.ali(c[i - 1]) + ">" + g.ali(x)) ? '<br><small style="color:var(--link)">Ya no hay una flecha hasta acá</small>' : ""}</li>`
+          })
+          .join("")}</ol>`
+      : ""
+  }
+  const recs = () => [...TD.values()].filter((r) => r.tipo === "recorrido").sort((a, b) => a.d.n.localeCompare(b.d.n, "es")),
+    botR = (l) => `<div class="rl">${l.map((r) => `<button data-rr="${esc(r.id)}"><i style="background:${REC.per(r.d.q).c}"></i><span>${esc(r.d.n)}${REC.rotos(G(), r.d.p) ? ' <small style="color:var(--link)">hay que revisarlo</small>' : ""}</span></button>`).join("")}</div>`,
+    PEROP = (q) => REC.PER.map((p) => `<option value="${p.k}" ${p.k === q ? "selected" : ""}>${esc(p.n)}</option>`).join(""),
+    TIOP = (t) => ["paso", "espera", "filtro", "rampa", "nucleo", "circ"].map((k) => `<option value="${k}" ${k === t ? "selected" : ""}>${REC.TIPOS[k]}</option>`).join("")
   const PASOS = (k) => {
-    const c = caminoA(k)
-    return c.length > 1 ? `<h3>Cómo se llega</h3><ol>${c.map((x) => `<li>${esc(N.get(x).n)}</li>`).join("")}</ol>` : ""
+    return listaP(caminoA(k), "Cómo se llega")
   }
   const LEY = `<div class="ley"><svg viewBox="0 0 44 20"><circle cx="22" cy="10" r="8" fill="currentColor"/></svg><span>Espacio, a escala según sus m². Los más chicos están agrandados para poder tocarlos.</span><svg viewBox="0 0 44 20"><circle cx="22" cy="10" r="8" fill="none" stroke="currentColor" stroke-dasharray="4 3" stroke-width="1.5"/></svg><span>Circulación</span><svg viewBox="0 0 44 20"><rect x="4" y="3" width="36" height="14" rx="6" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><span>Paso sin m² en este sector</span><svg viewBox="0 0 44 20"><path d="M2 10h34" stroke="currentColor" stroke-width="2" stroke-dasharray="3 5"/><path d="M42 10l-9-4v8z" fill="currentColor"/></svg><span>Flecha sugerida por Claude, sin confirmar</span><svg viewBox="0 0 44 20"><path d="M2 10h34" stroke="currentColor" stroke-width="2"/><path d="M42 10l-9-4v8z" fill="currentColor"/></svg><span>Flecha confirmada</span></div>`
   function panel() {
     const e = document.activeElement
     if (e && e.closest("#pan") && e.tagName === "INPUT" && e.dataset.k === sel && N.has(sel)) return
     const f = F.find((x) => x.id === sel),
-      n = sel && N.get(sel)
-    if (f) {
-      $("pan").innerHTML = `<h2>Flecha</h2><p>De ${esc(N.get(f.a).n)} se pasa a ${esc(N.get(f.b).n)}.</p><p style="margin-top:8px">${f.s ? "Sugerida por Claude: falta que la confirmen." : "Confirmada."}</p><div class="f">${f.s ? '<button class="pri" data-ac="ok">Confirmar</button>' : ""}<button data-ac="inv">Invertir</button><button data-ac="bf">Borrar</button></div>`
+      n = sel && N.get(sel),
+      rr = sel && TD.get(sel),
+      g = G()
+    if (rr && rr.tipo === "recorrido") {
+      const m = REC.rotos(g, rr.d.p)
+      $("pan").innerHTML = `<h2>${esc(rr.d.n)}</h2><p>${esc(REC.per(rr.d.q).n)}. ${rr.d.p.length} pasos.</p>${m ? '<p style="margin-top:8px;color:var(--link)">Los esquemas cambiaron y este recorrido quedó cortado. Elegí de nuevo por dónde va.</p>' : ""}<div class="f"><button class="pri" data-ac="edr">Cambiar</button><button data-ac="borr">Borrar</button></div>${listaP(rr.d.p, "Pasos")}`
+    } else if (f) {
+      $("pan").innerHTML = `<h2>Flecha</h2><p>De ${esc(N.get(f.a).n)} se pasa a ${esc(N.get(f.b).n)}.</p><p style="margin-top:8px">${f.s ? "Sugerida por Claude: falta que la confirmen." : "Confirmada."}</p><div class="f">${f.s ? '<button class="pri" data-ac="ok">Confirmar</button>' : ""}<button data-ac="med">Agregar un paso en el medio</button><button data-ac="inv">Invertir</button><button data-ac="bf">Borrar</button></div>`
     } else if (n) {
       const ent = F.filter((x) => x.b === n.k),
         her = n.p ? [...N.values()].filter((o) => o.f === n.f && o.p) : [],
@@ -526,26 +566,36 @@
       $("pan").innerHTML =
         `<h2>${esc(n.n)}</h2>` +
         (n.x0
-          ? `<p>${n.calle ? "Calle" : "Paso"} sin m² en este sector.</p><label class="cam">Nombre<input data-k="${esc(n.k)}" data-c="n" maxlength="80" value="${esc(n.n)}"></label>`
+          ? `<p>${n.calle ? "Calle" : "Paso"} sin m² en este sector.</p><label class="cam">Nombre<input data-k="${esc(n.k)}" data-c="n" maxlength="80" value="${esc(n.n)}"></label>${n.calle ? "" : `<label class="cam">Qué es<select data-k="${esc(n.k)}" data-c="t">${TIOP(n.tp)}</select></label>`}${n.r && g.N.has(n.r) ? `<p style="margin-top:10px">Es un espacio de otro sector: ${esc(g.N.get(n.r).n)}, en ${esc(g.N.get(n.r).s.n)}. El recorrido sigue ahí.</p>` : ""}${n.calle ? "" : '<div class="f" style="margin-bottom:0"><button data-ac="une">Unir con otro sector</button></div>'}`
           : `<p>${m2(n.m)}${n.q > 1 ? `, ${new Intl.NumberFormat("es-AR").format(n.q)} unidades` : ""}. ${esc(sec.u[n.u].n)}.</p>`) +
         (n.p ? `<label class="cam">Nombre<input data-k="${esc(n.k)}" data-c="n" maxlength="80" value="${esc(n.n)}"></label><label class="cam">Superficie, en m²<input data-k="${esc(n.k)}" data-c="m" inputmode="decimal" value="${nf.format(n.m).replace(/\./g, "")}"></label><p>Es parte de ${esc(fn.n)}, ${m2(fn.m)}. Si cambiás estos m², la diferencia sale de otra parte y el total del programa no cambia.</p>` : "") +
-        (n.d == null ? '<p style="margin-top:10px;color:var(--link)">Todavía no se llega desde la calle: falta una flecha.</p>' : "") +
-        `<div class="f"><button class="pri" data-ac="tz">Trazar flecha</button>${ent.concat(F.filter((x) => x.a === n.k)).some((x) => x.s) ? '<button data-ac="okn">Confirmar sus flechas</button>' : ""}${n.f ? '<button data-ac="div">Dividir</button>' : '<button data-ac="bn">Borrar</button>'}${her.length ? '<button data-ac="uni">Volver a unir</button>' : ""}</div>` +
-        PASOS(n.k)
+        (!caminoA(n.k).length && !n.calle ? '<p style="margin-top:10px;color:var(--link)">Todavía no se llega desde la calle: falta una flecha.</p>' : "") +
+        `<div class="f"><button class="pri" data-ac="rec">Guardar recorrido</button><button data-ac="tz">Trazar flecha</button>${ent.concat(F.filter((x) => x.a === n.k)).some((x) => x.s) ? '<button data-ac="okn">Confirmar sus flechas</button>' : ""}${n.f ? '<button data-ac="div">Dividir</button>' : '<button data-ac="bn">Borrar</button>'}${her.length ? '<button data-ac="uni">Volver a unir</button>' : ""}</div>` +
+        PASOS(n.k) +
+        (() => {
+          const l = recs().filter((r) => r.d.p.some((x) => g.ali(x) === g.ali(n.k)))
+          return l.length ? `<h3>Recorridos guardados que pasan por acá</h3>${botR(l)}` : ""
+        })()
     } else {
       const sg = F.filter((x) => x.s).length,
-        sin = [...N.values()].filter((x) => x.d == null && !x.x0)
+        sin = [...N.values()].filter((x) => !x.x0 && !caminoA(x.k).length)
       $("pan").innerHTML =
-        `<h2>Desde la calle hacia adentro</h2><p>Cada flecha es un paso directo. Tocá un espacio para ver cómo se llega; arrastralo para moverlo.</p>` +
+        `<h2>Desde la calle hacia adentro</h2><p>Cada flecha es un paso directo. Tocá un espacio para ver cómo se llega, con doble clic guardás ese recorrido y arrastrándolo lo movés.</p>` +
         (F.length ? `<p style="margin-top:12px;color:var(--ink)">${sg ? `${F.length - sg} de ${F.length} flechas confirmadas.` : "Todas las flechas están confirmadas."}</p>` : "") +
         (sg ? '<div class="f"><button data-ac="okt">Confirmar todas</button></div>' : "") +
         (sin.length ? `<p style="color:var(--link)">Sin recorrido desde la calle: ${esc(sin.map((x) => x.n).join(", "))}.</p>` : "") +
         (sec.u.some((u) => u.n === "Jugadores y oficiales") ? '<p style="margin-top:12px"><a href="secuencia.html">Abrir el esquema anterior de Jugadores y oficiales</a></p>' : "") +
-        sec.u.map((u, i) => `<h3>${esc(u.n)}</h3><table>${[...N.values()].filter((x) => x.u === i).map((x) => `<tr data-k="${esc(x.k)}"><td>${esc(x.n)}</td><td>${nf.format(x.m)}</td></tr>`).join("")}<tr class="t"><td>Total, m²</td><td>${nf.format(u.m)}</td></tr></table>`).join("") +
+        (() => {
+          const l = recs().filter((r) => r.d.p.some((x) => (g.N.get(x) || {}).s === sec))
+          return `<h3>Recorridos guardados</h3>${l.length ? botR(l) : "<p>Ninguno en este sector.</p>"}`
+        })() +
+        sec.u.map((u, i) => `<h3>${esc(u.n)}</h3><table>${[...N.values()].filter((x) => x.u === i && !x.x0).map((x) => `<tr data-k="${esc(x.k)}"><td>${esc(x.n)}</td><td>${nf.format(x.m)}</td></tr>`).join("")}<tr class="t"><td>Total, m²</td><td>${nf.format(u.m)}</td></tr></table>`).join("") +
         LEY
     }
     $("pan").querySelectorAll("tr[data-k]").forEach((t) => (t.onclick = () => elige(t.dataset.k)))
     $("pan").querySelectorAll("[data-ac]").forEach((b) => (b.onclick = () => ACC[b.dataset.ac](sel)))
+    $("pan").querySelectorAll("[data-rr]").forEach((b) => (b.onclick = () => elige(b.dataset.rr)))
+    $("pan").querySelectorAll("select").forEach((i) => (i.onchange = () => cambia(i.dataset.k, i.dataset.c, i.value)))
     $("pan").querySelectorAll("input").forEach((i) => {
       i.onkeydown = (x) => x.key === "Enter" && i.blur()
       i.onchange = () => cambia(i.dataset.k, i.dataset.c, i.value)
@@ -575,7 +625,90 @@
     }
     return [...o]
   }
+  // guardar o cambiar un recorrido: nombre, quién lo hace y por dónde va
+  function dialR(k, r) {
+    const g = G(),
+      des = r ? r.d.p[r.d.p.length - 1] : g.ali(k),
+      l = g.N.has(des) ? REC.caminos(g, des) : []
+    if (!l.length) return avisar("Todavía no se llega desde la calle: falta trazar una flecha.")
+    const igual = r ? Math.max(0, l.findIndex((c) => c.join() === r.d.p.map(g.ali).join())) : 0,
+      dn = g.N.get(des)
+    dial(
+      `<form><h2>${r ? "Cambiar recorrido" : "Guardar recorrido"}</h2><label class="cam">Nombre<input name="n" required maxlength="80" value="${esc(r ? r.d.n : "De la calle a " + dn.n.toLowerCase())}"></label><label class="cam">Quién lo hace<select name="q">${PEROP(r ? r.d.q : quien(dn))}</select></label><fieldset class="vias" aria-label="Por dónde va">${l
+        .map((c, i) => `<label><input type="radio" name="c" value="${i}" ${i === igual ? "checked" : ""}><span>${esc(c.map((x) => g.N.get(x).n).join(" › "))}</span></label>`)
+        .join("")}</fieldset><div class="f"><button type="button" data-no>Cancelar</button><button class="pri">Guardar</button></div></form>`,
+      (d) => {
+        d.querySelector("form").onsubmit = (e) => {
+          e.preventDefault()
+          const n = e.target.n.value.trim(),
+            id = r ? r.id : "r-" + azar()
+          if (!n) return
+          const p = l[+new FormData(e.target).get("c") || 0]
+          d.close()
+          sel = id
+          haz([[id, { id, sector: "*", tipo: "recorrido", d: { n, q: e.target.q.value, p } }]])
+          avisar("Recorrido guardado. Ya aparece en la mesa de trabajo.")
+        }
+      },
+    )
+  }
+  // quién lo hace, según el sector del espacio
+  const quien = (n) => {
+    const t = (n.s.n + " " + (n.u ? n.u.n : "") + " " + n.n).toLowerCase()
+    return /palco|vip/.test(t) ? "palcos" : /prensa|relator|tv/.test(t) ? "prensa" : /conmebol|autoridad/.test(t) ? "autoridades" : /árbitro/.test(t) ? "arbitros" : /visitantes|visitante/.test(t) ? (/espectadores/.test(t) ? "visitante" : "plantelv") : /espectadores locales/.test(t) ? "local" : /jugadores|plantel/.test(t) ? "plantel" : /ipei|alumnos/.test(t) ? "alumnos" : /eventos|museo|comercial|gastronom/.test(t) ? "publico" : /servicio|infraestructura|depósito|organización/.test(t) ? "servicio" : "socios"
+  }
   const ACC = {
+    rec: (k) => dialR(k),
+    edr: (k) => dialR(null, TD.get(k)),
+    borr: (k) => pregunta(`¿Borrar “${TD.get(k).d.n}”?`, "Se borra de los esquemas y de la mesa de trabajo. Los espacios y las flechas quedan. Se puede deshacer.", "Borrar", () => haz([[k, null]])),
+    med: (k) => {
+      const f = F.find((x) => x.id === k),
+        a = N.get(f.a),
+        b = N.get(f.b)
+      dial(`<form><h2>Agregar un paso en el medio</h2><p>Entre ${esc(a.n)} y ${esc(b.n)}.</p><label class="cam">Nombre<input name="n" required maxlength="80" placeholder="Control de acceso"></label><label class="cam">Qué es<select name="t">${TIOP("filtro")}</select></label><div class="f"><button type="button" data-no>Cancelar</button><button class="pri">Agregar</button></div></form>`, (d) => {
+        d.querySelector("form").onsubmit = (e) => {
+          e.preventDefault()
+          const n = e.target.n.value.trim(),
+            t = e.target.t.value,
+            x = "x-" + azar(),
+            u = a.u != null && a.u === b.u ? a.u : a.calle ? null : (b.u ?? a.u ?? null)
+          if (!n) return
+          d.close()
+          sel = x
+          // los recorridos guardados que usaban esa flecha pasan por el paso nuevo
+          const g = G(),
+            A = g.ali(f.a),
+            B = g.ali(f.b),
+            rs = recs()
+              .filter((r) => r.d.p.some((q, i) => i && g.ali(r.d.p[i - 1]) === A && g.ali(q) === B))
+              .map((r) => [r.id, { ...r, d: { ...r.d, p: r.d.p.flatMap((q, i) => (i && g.ali(r.d.p[i - 1]) === A && g.ali(q) === B ? [x, q] : [q])) } }])
+          haz([[x, fila(x, "paso", { n, t, ...(u != null ? { u } : {}) })], lugar(x, (a.x + b.x) / 2, (a.y + b.y) / 2), [k, null], flecha(f.a, x, false), flecha(x, f.b, false), ...rs])
+        }
+      })
+    },
+    une: (k) => {
+      const g = G(),
+        r = I.get(k),
+        l = [...g.N.values()].filter((n) => n.f && n.s !== sec)
+      dial(`<form><h2>Unir con otro sector</h2><p>“${esc(N.get(k).n)}” pasa a ser ese espacio, y los recorridos siguen de un sector al otro.</p><label class="cam">Buscar<input name="b" placeholder="Vestuario, molinetes, rampa"></label><label class="cam">Espacio<select name="r" size="7" style="height:auto"></select></label><div class="f"><button type="button" data-no>Cancelar</button>${r.d.r ? '<button type="button" id="qu">Separar</button>' : ""}<button class="pri">Unir</button></div></form>`, (d) => {
+        const fo = d.querySelector("form"),
+          nor = (t) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""),
+          ll = () => (fo.r.innerHTML = l.filter((n) => nor(n.n + n.u.n + n.s.n).includes(nor(fo.b.value.trim()))).slice(0, 200).map((n) => `<option value="${esc(n.k)}" ${n.k === r.d.r ? "selected" : ""}>${esc(n.n)}, ${esc(n.u.n)}, ${esc(n.s.n)}</option>`).join(""))
+        ll()
+        fo.b.oninput = ll
+        if ($("qu")) $("qu").onclick = () => {
+          const { r: _, ...o } = r.d
+          d.close()
+          haz([[k, fila(k, "paso", o)]])
+        }
+        fo.onsubmit = (e) => {
+          e.preventDefault()
+          if (!fo.r.value) return avisar("Elegí un espacio de la lista.")
+          d.close()
+          haz([[k, fila(k, "paso", { ...r.d, r: fo.r.value })]])
+        }
+      })
+    },
     tz: (k) => ((traza = { a: k }), dibuja()),
     ok: (k) => { const f = F.find((x) => x.id === k); haz([flecha(f.a, f.b, false)]) },
     okn: (k) => haz(F.filter((f) => f.s && (f.a === k || f.b === k)).map((f) => flecha(f.a, f.b, false))),
@@ -616,6 +749,7 @@
     const r = I.get(k),
       n = N.get(k)
     if (!r || !n) return
+    if (c === "t") return haz([[k, fila(k, r.tipo, { ...r.d, t })]])
     if (c === "n") {
       t = t.trim()
       if (t && t !== n.n) haz([[k, fila(k, r.tipo, { ...r.d, n: t })]])
@@ -714,7 +848,12 @@
     arr = null
     if (a && a.t === "n" && a.mv) haz(a.l.filter((o) => N.has(o.k)).map((o) => lugar(o.k, N.get(o.k).x, N.get(o.k).y)))
     else if (a && !corta && !a.mv) {
-      if (a.t === "n" || a.t === "f") elige(a.k || null)
+      if (a.t === "n" || a.t === "f") {
+        const d = a.t === "n" && a.k && tq.k === a.k && Date.now() - tq.t < 420
+        tq = { k: a.k, t: Date.now() }
+        elige(a.k || null)
+        if (d && !N.get(a.k).calle) (tq = { k: null, t: 0 }), dialR(a.k)
+      }
       else if (a.t === "v") elige(null)
       else if (a.t === "tz") {
         if (!a.n) traza = null
@@ -749,7 +888,7 @@
     if (z === "z") e.preventDefault(), e.shiftKey ? vuelve(adel, atras, 2) : vuelve(atras, adel, 1)
     else if (z === "y") e.preventDefault(), vuelve(adel, atras, 2)
     else if (e.key === "Escape") traza ? ((traza = null), dibuja()) : elige(null)
-    else if ((e.key === "Delete" || e.key === "Backspace") && sel) F.some((f) => f.id === sel) ? ACC.bf(sel) : N.get(sel).x0 && ACC.bn(sel)
+    else if ((e.key === "Delete" || e.key === "Backspace") && sel) F.some((f) => f.id === sel) ? ACC.bf(sel) : N.has(sel) ? N.get(sel).x0 && ACC.bn(sel) : ACC.borr(sel)
   })
   $("un").onclick = () => vuelve(atras, adel, 1)
   $("re").onclick = () => vuelve(adel, atras, 2)
@@ -759,7 +898,7 @@
   $("tz").onclick = () => ((traza = traza ? null : { a: sel && N.has(sel) ? sel : null }), dibuja())
   $("gu").lastElementChild.onclick = () => ((traza = null), dibuja())
   $("mas").onclick = () =>
-    dial(`<h2>${esc(sec.n)}</h2><div style="display:grid;gap:8px;margin-top:14px"><button id="ap">Agregar un paso</button><button id="ac">Agregar una calle</button><button id="or">Ordenar de nuevo</button><button id="im">Bajar imagen</button><button data-no>Cerrar</button></div>`, () => {
+    dial(`<h2>${esc(sec.n)}</h2><div style="display:grid;gap:8px;margin-top:14px"><button id="ap">Agregar un paso</button><button id="ac">Agregar una calle</button><button id="gt">Guardar los recorridos del sector</button><button id="or">Ordenar de nuevo</button><button id="im">Bajar imagen</button><button data-no>Cerrar</button></div>`, () => {
       const nuevo = (t) => {
         $("dlg").close()
         dial(`<form><h2>${t === "calle" ? "Agregar una calle" : "Agregar un paso"}</h2><label class="cam">Nombre<input name="n" required maxlength="80" placeholder="${t === "calle" ? "Bv. Pellegrini" : "Portón, rampa, escalera"}"></label><div class="f"><button type="button" data-no>Cancelar</button><button class="pri">Agregar</button></div></form>`, (d) => {
@@ -768,10 +907,11 @@
             const n = e.target.n.value.trim(),
               k = "x-" + azar(),
               c = mu([$("sv").clientWidth / 2, $("sv").clientHeight / 2])
+            const ub = sel && N.get(sel) ? N.get(sel).u : null
             if (!n) return
             d.close()
             sel = k
-            haz([[k, fila(k, "paso", { n, t })], lugar(k, ...c)])
+            haz([[k, fila(k, "paso", { n, t, ...(ub != null && t !== "calle" ? { u: ub } : {}) })], lugar(k, ...c)])
           }
         })
       }
@@ -783,6 +923,20 @@
           haz([...acomoda()].map(([k, p]) => lugar(k, ...p)))
           encuadra()
         })
+      }
+      $("gt").onclick = () => {
+        const g = G(),
+          ya = new Set(recs().map((r) => g.ali(r.d.p[r.d.p.length - 1]))),
+          fi = [...N.values()].filter((n) => !n.x0 && !ya.has(n.k) && !F.some((f) => f.a === n.k && N.get(f.b).u != null)),
+          l = fi.map((n) => [n, REC.caminos(g, n.k, 1)[0]]).filter((x) => x[1])
+        $("dlg").close()
+        if (!l.length) return avisar("Todos los espacios finales de este sector ya tienen su recorrido.")
+        pregunta(`¿Guardar ${l.length} ${l.length > 1 ? "recorridos" : "recorrido"}?`, `Uno por cada espacio donde termina el camino, por la vía más corta: ${l.map((x) => x[0].n).join(", ")}. Después podés cambiar cada uno.`, "Guardar", () =>
+          haz(l.map(([n, p]) => {
+            const id = "r-" + azar()
+            return [id, { id, sector: "*", tipo: "recorrido", d: { n: "De la calle a " + n.n.toLowerCase(), q: quien(n), p } }]
+          })),
+        )
       }
       $("im").onclick = () => ($("dlg").close(), imagen())
     })
@@ -837,11 +991,17 @@
     if (sec !== s) (sec = s), (I = new Map()), (atras = []), (adel = []), (sel = null), (traza = null), (enc = true)
     $("sec").value = s.id
     $("m2").textContent = m2(s.m)
-    const l = await CAU.diagramas(s.id)
+    const [l, td] = await Promise.all([CAU.diagramas(s.id), CAU.diagTodo()])
     if (t !== turno) return
+    TD = new Map(td.map((r) => [r.id, r]))
+    G0 = null
     I = new Map(l.map((r) => [r.id, { id: r.id, sector: r.sector, tipo: r.tipo, d: r.d }]))
     // lo que todavía no subió manda sobre lo que llega
-    pend.forEach((f, id) => (f ? f.sector === s.id && I.set(id, f) : I.delete(id)))
+    pend.forEach((f, id) => {
+      if (!f) return I.delete(id), TD.delete(id)
+      if (f.sector === s.id) I.set(id, f)
+      if (f.tipo !== "lugar") TD.set(id, f)
+    })
     if (arr) return (cola = true)
     rehace()
     if (enc) encuadra()
@@ -856,7 +1016,7 @@
   const sala = CAU.sala("diagramas", yo.id + "-" + azar(), {
     gente(l) {
       gente = l
-      $("gen").innerHTML = [...new Map(l.filter((g) => g.p !== yo.id).map((g) => [g.p, g])).values()].map((g) => `<b style="background:${esc(g.color)}" title="${esc(g.nombre + (g.s ? ", en " + g.s : ""))}">${esc(g.nombre[0])}</b>`).join("")
+      $("gen").innerHTML = [...new Map(l.filter((g) => g && g.p && g.nombre && g.p !== yo.id).map((g) => [g.p, g])).values()].map((g) => `<b style="background:${esc(g.color)}" title="${esc(g.nombre + (g.s ? ", en " + g.s : ""))}">${esc(g.nombre[0])}</b>`).join("")
     },
     dice() {},
   })
@@ -871,9 +1031,15 @@
       const id = r ? r.id : o && o.id
       if (!id || pend.has(id) || !sec) return
       if (r) {
-        if (r.sector !== sec.id) return
-        I.set(id, { id, sector: r.sector, tipo: r.tipo, d: r.d })
-      } else if (!I.delete(id)) return
+        const f = { id, sector: r.sector, tipo: r.tipo, d: r.d }
+        if (r.tipo !== "lugar") TD.set(id, f), (G0 = null)
+        else if (r.sector !== sec.id) return
+        if (r.sector === sec.id) I.set(id, f)
+      } else {
+        if (TD.delete(id)) G0 = null
+        else if (!I.has(id)) return
+        I.delete(id)
+      }
       clearTimeout(tl)
       tl = setTimeout(() => (arr ? (cola = true) : rehace()), 40)
     },
