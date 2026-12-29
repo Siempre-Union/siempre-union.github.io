@@ -8494,7 +8494,7 @@
             )
           else add(y.p, y.n || SI[y.t].n, 0.5, 40)
         }
-    if (exiV()) for (const b in EX.b) if (!SUELO.includes(b) && veB(b) && enNivel(b, nl)) for (const x of mod(b).p) add(x[0], BI[b], 1, 40, 1)
+    if (exiV()) for (const b in EX.b) if (!SUELO.includes(b) && veB(b) && enNivel(b, nl)) for (const l of rectosE(b)) add(l.q, BI[b], 1, 40)
     if (CA.urb) for (const u of U) if (!s.has(u.k) && UR[u.t].g === "l") add(u.v, u.n || UR[u.t].n, 1.2, 70)
     return r
   }
@@ -11514,6 +11514,45 @@
     }
     return { V: Q.map((p) => [...p]), C: C.map((p) => [...p]), B: B.map((b) => b.map((p) => [...p])) }
   }
+  // el modelo existente está redondeado a 10 cm: un borde corto queda torcido hasta medio grado.
+  // Cada borde toma la dirección exacta de la cancha o, si no, la del borde más largo de su bloque que coincida dentro de ese redondeo
+  const rcE = {}
+  function rectosE(b) {
+    if (rcE[b]) return rcE[b]
+    const o = [],
+      ej = [G.cancha[4]]
+    for (const x of mod(b).p)
+      for (const t of x)
+        for (let i = 0; i < t.length; i++) {
+          const a = t[i],
+            c = t[(i + 1) % t.length],
+            L = lar(pt2(a, c))
+          if (L > 0.6) o.push({ a, c, L, q: [a, c] })
+        }
+    for (const l of [...o].sort((x, y) => y.L - x.L)) {
+      const an = (Math.atan2(l.c[1] - l.a[1], l.c[0] - l.a[0]) * 180) / PI,
+        tol = Math.min(3, (Math.atan(0.142 / l.L) * 180) / PI)
+      let m = null
+      for (const e of ej) {
+        const k = ((((e - an) % 90) + 135) % 90) - 45
+        if (Math.abs(k) <= tol && (m === null || Math.abs(k) < Math.abs(m))) m = k
+      }
+      if (m === null) ej.push(an)
+      else {
+        const g = rad(an + m),
+          x = (l.a[0] + l.c[0]) / 2,
+          y = (l.a[1] + l.c[1]) / 2,
+          u = [(Math.cos(g) * l.L) / 2, (Math.sin(g) * l.L) / 2]
+        l.q = [
+          [x - u[0], y - u[1]],
+          [x + u[0], y + u[1]],
+        ]
+      }
+    }
+    return (rcE[b] = o)
+  }
+  // cuánto le falta a una línea para quedar paralela o perpendicular a la cancha
+  const difC = (a, b) => ((((G.cancha[4] - (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / PI) % 90) + 135) % 90) - 45
   function blancos(ks, gu = true, tod = false) {
     const s = new Set(ks),
       o = { V: [], B: [] },
@@ -11533,16 +11572,7 @@
     if (exiV())
       for (const b in EX.b)
         if (!SUELO.includes(b) && est(b) !== "d" && (tod || enNivel(b, nl)))
-          for (const x of mod(b).p)
-            for (const r of x) {
-              const B = []
-              for (let i = 0; i < r.length; i++) {
-                const a = r[i],
-                  c = r[(i + 1) % r.length]
-                if (lar(pt2(a, c)) > 0.6) B.push([a, c])
-              }
-              add({ V: B.map((z) => z[0]), B }, BI[b])
-            }
+          add({ V: rectosE(b).map((l) => l.a), B: rectosE(b).map((l) => l.q) }, BI[b])
     if (gu && CA.gui)
       GL.forEach((g, i) => {
         if (!s.has(g.k)) o.B.push({ q: [g.a, g.b], n: "la guía", inf: 1 })
@@ -12207,10 +12237,12 @@
       }
       return
     }
-    const f = $("ficha")
+    const f = $("ficha"),
+      d0 = difC(g.a, g.b),
+      dC = Math.abs(d0) > 0.004 && Math.abs(d0) < 1 ? d0 : 0
     f.hidden = false
     document.body.classList.add("fi", "fd")
-    f.innerHTML = `<div class="ti"><h2>Línea guía</h2><button id="fX" aria-label="Cerrar">×</button></div><p class="s">Arrastrala para moverla. Las piezas se pegan a ella con el imán.</p><div class="num"><label for="gAn">Ángulo (°)<input id="gAn" inputmode="decimal" value="${gr2(angG(g))}"></label><label for="gPa">Paralela a (m)<input id="gPa" inputmode="text" placeholder="5 o -5"></label></div><div class="fila"><button id="gPc">Copiar en paralelo</button><button id="gVi">Alinear la vista</button></div><div class="fila pie"><button id="gBo">Borrar guía</button>${GL.length > 1 ? `<button id="gBt">Borrar las ${GL.length}</button>` : ""}</div>`
+    f.innerHTML = `<div class="ti"><h2>Línea guía</h2><button id="fX" aria-label="Cerrar">×</button></div><p class="s">Arrastrala para moverla. Las piezas se pegan a ella con el imán.</p>${dC ? `<p class="s">Está torcida ${gr2(Math.abs(dC))}° respecto de la cancha.</p><div class="fila"><button id="gRe">Dejarla a escuadra con la cancha</button></div>` : ""}<div class="num"><label for="gAn">Ángulo (°)<input id="gAn" inputmode="decimal" value="${gr2(angG(g))}"></label><label for="gPa">Paralela a (m)<input id="gPa" inputmode="text" placeholder="5 o -5"></label></div><div class="fila"><button id="gPc">Copiar en paralelo</button><button id="gVi">Alinear la vista</button></div><div class="fila pie"><button id="gBo">Borrar guía</button>${GL.length > 1 ? `<button id="gBt">Borrar las ${GL.length}</button>` : ""}</div>`
     $("fX").onclick = () => {
       gq = null
       ficha()
@@ -12242,6 +12274,15 @@
     }
     $("gPc").onclick = co
     $("gVi").onclick = () => aliV(g.a, g.b)
+    if (dC)
+      $("gRe").onclick = () => {
+        marca()
+        const c = [(g.a[0] + g.b[0]) / 2, (g.a[1] + g.b[1]) / 2]
+        g.a = rot(g.a, c, dC)
+        g.b = rot(g.b, c, dC)
+        cambio()
+        avisar("Guía a escuadra con la cancha.")
+      }
     $("gPa").onkeydown = (e) => {
       if (e.key === "Enter") co()
     }
@@ -12302,7 +12343,8 @@
     let d = (((-h - rv) % 90) + 90) % 90
     if (d > 45) d -= 90
     giraV(rv + d)
-    avisar("Vista alineada. Las piezas no se movieron.")
+    const k = Math.abs(difC(a, b))
+    avisar(k > 0.004 && k < 1 ? `Vista alineada a esa línea, que está torcida ${gr2(k)}° respecto de la cancha.` : "Vista alineada. Las piezas no se movieron.")
   }
   const nomRv = () => (!rv ? "Como los planos" : Math.abs(nA(rv + G.cancha[4])) < 0.01 ? "Cancha derecha" : "Girada " + gr2(rv) + "°")
   $("rCa").onclick = () => giraV(-G.cancha[4])
