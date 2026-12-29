@@ -1809,7 +1809,7 @@
       const cb = (cjs[B] = cjs[B] || caja(mod(B).p.flatMap((x) => x[0])))
       if (cb[0] > c || cb[2] < a || cb[1] > d || cb[3] < b) continue
       const zs = []
-      for (let i = Math.floor(z0 + 0.01); i < z1 - 0.01; i++) for (const x of mod(B).z[i] || []) zs.push([i, x])
+      for (let i = Math.floor(z0 + pf.mn + 0.01); i < z1 - 0.01; i++) for (const x of mod(B).z[i] || []) zs.push([i, x])
       if (!zs.length) continue
       const bx = zs.map((x) => caja(x[1][0]))
       let en = 0,
@@ -3887,7 +3887,14 @@
   const VN = { r: "Recto", l: "Losa inclinada", c: "Borde recto" },
     vlm = (p) => p.v || { t: "r", h: p.e === CANCHA ? 0.25 : 3.2 },
     rad = (g) => (g * PI) / 180
+  // losa con el espesor hacia abajo (v.j): la línea de arranque es la cara de arriba, la que manda el ángulo.
+  // mn: cuánto baja respecto de esa línea; en los demás casos, cero
   function perfil(p, q) {
+    const f = perfil0(p, q)
+    if (f.v.t !== "l" || !f.v.j) return { ...f, mn: 0 }
+    return { ...f, lo: (...m) => 2 * f.lo(...m) - f.hi(...m), hi: f.lo, b: f.s, mn: -f.a }
+  }
+  function perfil0(p, q) {
     const v = vlm(p)
     if (p.vs) return perfilV(p)
     if (v.t === "r") return { v, L: 0, s: 0, lo: () => 0, hi: () => v.h, a: v.h, b: v.h }
@@ -3913,7 +3920,7 @@
     const v = vlm(p),
       d = dims(p)
     if (t === "r") p.v = { t, h: 3.2 }
-    else p.v = { t, h: t === "l" ? 0.3 : v.t === "c" ? v.h : 0.5, a: v.a || 15, d: v.d ?? (d[1] > d[0] ? 0 : -90) }
+    else p.v = { t, ...(t === "l" ? { j: v.j ?? 1 } : {}), h: t === "l" ? 0.3 : v.t === "c" ? v.h : 0.5, a: v.a || 15, d: v.d ?? (d[1] > d[0] ? 0 : -90) }
   }
   function corte(p) {
     if (p.vs) return corteV(p)
@@ -3921,18 +3928,20 @@
       v = f.v,
       L = f.L || dims(p)[0],
       T = f.b,
-      k = Math.min(232 / L, 84 / T),
+      k = Math.min(232 / L, 84 / (T - f.mn)),
       w = L * k,
       x = (300 - w) / 2,
-      y = 104,
+      ys = 104,
+      y = ys + f.mn * k,
       Y = (h) => y - h * k,
       X = x + w,
       mn = Math.max(3, (v.t === "l" ? f.a : 0) * k),
       tx = (a, b, s, an = "middle") => `<text x="${a}" y="${b}" text-anchor="${an}">${s}</text>`
     if (v.t === "r")
       return `<svg class="cr" viewBox="0 0 300 126"><path class="ma" d="M${x} ${y}V${Y(v.h)}H${X}V${y}Z"/><path class="su" d="M10 ${y}H290"/>${tx(150, Math.max(14, Y(v.h) - 6), n2(v.h) + " m")}${tx(150, 121, n2(L) + " m")}</svg>`
-    const d = v.t === "l" ? `M${x} ${y}L${X} ${Y(f.s)}V${Y(f.s) - mn}L${x} ${y - mn}Z` : `M${x} ${y}V${Y(f.a)}L${X} ${Y(f.b)}V${y}Z`
-    return `<svg class="cr" viewBox="0 0 300 126"><path class="ma" d="${d}"/><path class="su" d="M10 ${y}H290"/>${v.t === "l" ? `<path class="gu" d="M${X} ${Y(f.s)}V${y}"/>` : ""}${tx(Math.min(296, X + 5), Y(f.b) + (f.b * k > 70 ? 14 : -5), "+" + n2(f.b), X > 262 ? "end" : "start")}${tx(x + w / 2 - 10, Y(f.a + f.s / 2) - 10, n0.format(v.a) + "°", "end")}${tx(150, 121, n2(L) + " m")}</svg>`
+    const md = f.mn ? -mn : mn,
+      d = v.t === "l" ? `M${x} ${y}L${X} ${Y(f.s)}V${Y(f.s) - md}L${x} ${y - md}Z` : `M${x} ${y}V${Y(f.a)}L${X} ${Y(f.b)}V${y}Z`
+    return `<svg class="cr" viewBox="0 0 300 126"><path class="ma" d="${d}"/><path class="su" d="M10 ${ys}H290"/>${v.t === "l" ? `<path class="gu" d="M${X} ${Y(f.s)}V${ys}"/>${f.mn ? `<circle cx="${x}" cy="${y}" r="4" style="fill:var(--bg);stroke:var(--ink)" stroke-width="2"/>` : ""}` : ""}${tx(Math.min(296, X + 5), Y(f.b) + (f.b * k > 70 ? 14 : -5), "+" + n2(f.b), X > 262 ? "end" : "start")}${tx(x + w / 2 - 10, Y((f.mn ? 0 : f.a) + f.s / 2) - 10, n0.format(v.a) + "°", "end")}${tx(150, 121, n2(L) + " m")}</svg>`
   }
   const volNota = (p) => {
     const f = perfil(p)
@@ -3942,9 +3951,27 @@
         ? `Superficie inclinada: ${n2(supV(p))} m². El programa cuenta la planta.`
         : `Sube ${n2(f.s)} m en ${n2(f.L)} m (${n0.format(100 * Math.tan(rad(f.v.a)))} %). Superficie inclinada: ${n2(p.m / Math.cos(rad(f.v.a)))} m². El programa cuenta la planta.`
   }
+  const segJ = (j) =>
+    `<div class="seg" role="group" aria-label="Hacia dónde va el espesor">${[
+      [1, "Hacia abajo"],
+      [0, "Hacia arriba"],
+    ]
+      .map(([k, n]) => `<button data-vj="${k}" class="${j != null && !!j === !!k ? "on" : ""}" aria-pressed="${j != null && !!j === !!k}">${n}</button>`)
+      .join("")}</div>`
+  const oyeJ = (l) =>
+    $("ficha")
+      .querySelectorAll("[data-vj]")
+      .forEach(
+        (b) =>
+          (b.onclick = () => {
+            marca()
+            l.forEach((p) => (p.v = { ...vlm(p), j: +b.dataset.vj }))
+            cambio()
+          }),
+      )
   const volumen = (p) => {
     const v = vlm(p)
-    return `<div class="cas">${["r", "l", "c"].map((t) => carta("vt", t, VN[t], IV[t], v.t === t)).join("")}</div><div id="vs">${corte(p)}</div>${p.vs ? panelV(p) : ""}${v.t === "r" ? `<div class="num"><label for="vh">Alto (m)<input id="vh" inputmode="decimal" value="${n2(v.h)}"></label></div>` : `${p.vs ? "" : `<input type="range" id="vr" aria-label="Ángulo" min="1" max="60" step="1" value="${v.a}">`}<div class="num"><label for="va" ${p.vs ? "hidden" : ""}>Ángulo (°)<input id="va" inputmode="decimal" value="${+v.a.toFixed(2).replace(/\.?0+$/, "")}"></label><label for="vh">${v.t === "l" ? "Espesor (m)" : "Alto del borde bajo (m)"}<input id="vh" inputmode="decimal" value="${n2(v.h)}"></label></div><p class="s" id="vn">${volNota(p)}</p><button id="vg">Cambiar el lado que sube</button>`}${p.vs ? "" : panelV(p)}${esc3 ? "" : '<button id="v3">Ver en 3D</button>'}`
+    return `<div class="cas">${["r", "l", "c"].map((t) => carta("vt", t, VN[t], IV[t], v.t === t)).join("")}</div><div id="vs">${corte(p)}</div>${p.vs ? panelV(p) : ""}${v.t === "r" ? `<div class="num"><label for="vh">Alto (m)<input id="vh" inputmode="decimal" value="${n2(v.h)}"></label></div>` : `${p.vs ? "" : `<input type="range" id="vr" aria-label="Ángulo" min="1" max="60" step="1" value="${v.a}">`}<div class="num"><label for="va" ${p.vs ? "hidden" : ""}>Ángulo (°)<input id="va" inputmode="decimal" value="${+v.a.toFixed(2).replace(/\.?0+$/, "")}"></label><label for="vh">${v.t === "l" ? "Espesor (m)" : "Alto del borde bajo (m)"}<input id="vh" inputmode="decimal" value="${n2(v.h)}"></label></div><p class="s" id="vn">${volNota(p)}</p>${v.t === "l" ? `<p class="s" style="margin-bottom:4px">El espesor va</p>${segJ(v.j || 0)}<p class="s">${v.j ? "La línea de arranque y el ángulo son los de la cara de arriba." : "La línea de arranque y el ángulo son los de la cara de abajo."}</p>` : ""}<button id="vg">Cambiar el lado que sube</button>`}${p.vs ? "" : panelV(p)}${esc3 ? "" : '<button id="v3">Ver en 3D</button>'}`
   }
   const acercarP = (p) => {
     if (enC()) {
@@ -4105,6 +4132,7 @@
         }
       }
     oyeV(p)
+    oyeJ([p])
     if ($("vg"))
       $("vg").onclick = () => {
         marca()
@@ -6923,7 +6951,7 @@
         [l.filter((e) => e.T === "q").length, "zona", "zonas"],
         [xs.length, "existente", "existentes"],
       ].filter((x) => x[0])
-    f.innerHTML = `<div class="ti"><h2>${n === g.length ? (n === 1 ? "1 pieza" : n + " piezas") : n + (n === 1 ? " elemento" : " elementos")}</h2><button id="fX" aria-label="Cerrar">×</button></div>${g.length ? `<p class="g">${n2(g.reduce((a, p) => a + p.m, 0))} m²</p>` : ""}<p class="s">${pa1.length > 1 || !g.length ? pa1.map((x) => x[0] + " " + x[x[0] === 1 ? 1 : 2]).join(", ") + ". " : ""}${esc3 || !l.length ? "" : "Arrastrá uno y se mueven todos. "}Shift y clic suma o saca.</p>${g.length ? '<div class="fila"><button class="pri" id="gD">Devolver a la mesa auxiliar</button></div>' : ""}${l.length ? giroH() : ""}${g.length || y.length ? `<label class="s" for="gN">Pasar todos al nivel</label><select id="gN"><option value="">Elegir</option>${niveles(null)}</select>` : ""}${xs.length ? `<p class="s">Lo existente seleccionado:</p><div class="fila zt">${["q", "d", "u"].map((s) => `<button data-ex="${s}">${muE(s)}${ES[s].n}</button>`).join("")}</div><div id="xm" hidden><label class="s" for="xt">Motivo de la demolición (obligatorio)</label><textarea id="xt" rows="3" maxlength="400"></textarea><button id="xg" class="pri">Marcar para demoler</button><p id="xe" class="er" aria-live="polite"></p></div>` : ""}${copiab().length ? nivC("gC") : ""}<div class="fila pie">${l.length ? '<button id="gZ">Acercar</button>' : ""}${g.length ? '<button id="gL">Bloquear</button>' : ""}${o.length ? '<button id="gB">Borrar</button>' : ""}</div>`
+    f.innerHTML = `<div class="ti"><h2>${n === g.length ? (n === 1 ? "1 pieza" : n + " piezas") : n + (n === 1 ? " elemento" : " elementos")}</h2><button id="fX" aria-label="Cerrar">×</button></div>${g.length ? `<p class="g">${n2(g.reduce((a, p) => a + p.m, 0))} m²</p>` : ""}<p class="s">${pa1.length > 1 || !g.length ? pa1.map((x) => x[0] + " " + x[x[0] === 1 ? 1 : 2]).join(", ") + ". " : ""}${esc3 || !l.length ? "" : "Arrastrá uno y se mueven todos. "}Shift y clic suma o saca.</p>${g.length ? '<div class="fila"><button class="pri" id="gD">Devolver a la mesa auxiliar</button></div>' : ""}${l.length ? giroH() : ""}${g.some((p) => vlm(p).t === "l") ? `<p class="s" style="margin-bottom:4px">Espesor de las losas</p>${segJ(((l) => (l.every((p) => !!vlm(p).j === !!vlm(l[0]).j) ? vlm(l[0]).j || 0 : null))(g.filter((p) => vlm(p).t === "l")))}` : ""}${g.length || y.length ? `<label class="s" for="gN">Pasar todos al nivel</label><select id="gN"><option value="">Elegir</option>${niveles(null)}</select>` : ""}${xs.length ? `<p class="s">Lo existente seleccionado:</p><div class="fila zt">${["q", "d", "u"].map((s) => `<button data-ex="${s}">${muE(s)}${ES[s].n}</button>`).join("")}</div><div id="xm" hidden><label class="s" for="xt">Motivo de la demolición (obligatorio)</label><textarea id="xt" rows="3" maxlength="400"></textarea><button id="xg" class="pri">Marcar para demoler</button><p id="xe" class="er" aria-live="polite"></p></div>` : ""}${copiab().length ? nivC("gC") : ""}<div class="fila pie">${l.length ? '<button id="gZ">Acercar</button>' : ""}${g.length ? '<button id="gL">Bloquear</button>' : ""}${o.length ? '<button id="gB">Borrar</button>' : ""}</div>`
     const on = (i, h) => {
       if ($(i)) $(i).onclick = h
     }
@@ -6947,6 +6975,7 @@
       if (esc3) return acercarG(g)
       ver((k[0] + k[2]) / 2, (k[1] + k[3]) / 2, Math.max(0.06, Math.min(20, 0.72 * Math.min(W / w, A / h))))
     })
+    oyeJ(g.filter((p) => vlm(p).t === "l"))
     if ($("gN"))
       $("gN").onchange = (e) => {
         if (e.target.value === "") return
@@ -8538,7 +8567,7 @@
   const txV = (p, e) => {
     const v = vlm(p)
     if (v.t === "r") return ""
-    const z = cota(lp(p)) + dzP(p) + e.h + (v.t === "l" ? v.h / Math.cos(rad(e.a)) : v.h)
+    const z = cota(lp(p)) + dzP(p) + e.h + (v.t === "l" ? (v.j ? 0 : v.h / Math.cos(rad(e.a))) : v.h)
     return `${n2(e.d / Math.cos(rad(e.a)))} m sobre la pendiente. Llega a ${sg(r2(z))}.`
   }
   function oyeV(p) {
@@ -8645,27 +8674,29 @@
       x = extV(p),
       e = x.map((q) => (v.t === "l" ? v.h / Math.cos(rad(q.a)) : v.h)),
       L = Math.max(x[0].d, x[1].d, 0.1),
-      T0 = Math.max(x[0].h + e[0], x[1].h + e[1]),
+      ab = v.t === "l" && v.j,
+      eM = Math.max(...e),
+      T0 = ab ? Math.max(x[0].h, x[1].h) + eM : Math.max(x[0].h + e[0], x[1].h + e[1]),
       k = Math.min(220 / L, 84 / T0),
       x0 = (300 - L * k) / 2,
-      y = 104,
+      y = 104 - (ab ? eM * k : 0),
       f = (i) => {
         const q = x[i],
           X = x0 + q.d * k,
           H = q.h * k,
-          E0 = Math.max(3, e[i] * k)
+          E0 = Math.max(3, e[i] * k) * (ab ? -1 : 1)
         return v.t === "l" ? `M${x0} ${y}L${X} ${y - H}V${y - H - E0}L${x0} ${y - E0}Z` : `M${x0} ${y}V${y - e[i] * k}L${X} ${y - H - e[i] * k}V${y}Z`
       },
       tx = (a, b, s, an = "middle") => `<text x="${a}" y="${b}" text-anchor="${an}">${s}</text>`,
       n = (i) => {
         const X = Math.min(288, x0 + x[i].d * k + 11),
-          Y0 = Math.max(12, y - (x[i].h + e[i]) * k)
+          Y0 = Math.max(12, y - (x[i].h + (ab ? 0 : e[i])) * k)
         return [X, Y0]
       }
     const a = n(0),
       b = n(1)
     if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 15) b[1] = a[1] + 16
-    return `<svg class="cr" viewBox="0 0 300 126"><path class="ma" d="${f(0)}"/><path d="${f(1)}" fill="none" stroke="var(--red)" stroke-width="2" stroke-dasharray="6 3"/><path class="su" d="M10 ${y}H290"/>${tx(...a, "1")}${tx(...b, "2")}${tx(150, 121, v.t === "r" ? `${n2(x[0].d)} m y ${n2(x[1].d)} m` : `${g2(x[0].a)}° y ${g2(x[1].a)}°`)}</svg>`
+    return `<svg class="cr" viewBox="0 0 300 126"><path class="ma" d="${f(0)}"/><path d="${f(1)}" fill="none" stroke="var(--red)" stroke-width="2" stroke-dasharray="6 3"/><path class="su" d="M10 104H290"/>${tx(...a, "1")}${tx(...b, "2")}${tx(150, 121, v.t === "r" ? `${n2(x[0].d)} m y ${n2(x[1].d)} m` : `${g2(x[0].a)}° y ${g2(x[1].a)}°`)}</svg>`
   }
   // ===== alturas
   let zEx = 0.1
@@ -8723,6 +8754,7 @@
     }
     p.v = v
     if (p.vs) igV(p, H)
+    p.dz = r2(p.dz - perfil(p).mn)
     if (!p.dz) delete p.dz
     cambio()
     avisar(`Va de ${sg(r2(x.z0))} a ${sg(r2(cota(lp(p)) + dzP(p) + perfil(p).b))}, como ${BI[b]}.`)
@@ -8730,7 +8762,7 @@
   const alturaH = (p) => {
     const z = cota(lp(p)) + dzP(p),
       x = exBajo(p)
-    return `<div class="num"><label for="fZz">Más o menos sobre el nivel (m)<input id="fZz" inputmode="text" value="${dzP(p) ? (dzP(p) > 0 ? "+" : "-") + n2(Math.abs(dzP(p))) : "0"}"></label></div><p class="s" id="fZt">Va de ${sg(r2(z))} a ${sg(r2(z + perfil(p).b))}.</p>${x.length ? `<label class="s" for="fEx">Igualar la altura con lo existente</label><select id="fEx"><option value="">Elegir</option>${x.map((e) => `<option value="${e.b}">${BI[e.b]}: ${sg(r2(e.z0))} a ${sg(r2(e.z1))}</option>`).join("")}</select>` : ""}`
+    return `<div class="num"><label for="fZz">Más o menos sobre el nivel (m)<input id="fZz" inputmode="text" value="${dzP(p) ? (dzP(p) > 0 ? "+" : "-") + n2(Math.abs(dzP(p))) : "0"}"></label></div><p class="s" id="fZt">Va de ${sg(r2(z + perfil(p).mn))} a ${sg(r2(z + perfil(p).b))}.</p>${x.length ? `<label class="s" for="fEx">Igualar la altura con lo existente</label><select id="fEx"><option value="">Elegir</option>${x.map((e) => `<option value="${e.b}">${BI[e.b]}: ${sg(r2(e.z0))} a ${sg(r2(e.z1))}</option>`).join("")}</select>` : ""}`
   }
   const ponDz = (q, t) => {
     const v = num(t.replace("−", "-").replace("+", ""))
@@ -9685,7 +9717,7 @@
           m((a[0] + c[0]) / 2, a[1] + 18, n2(b[1] - b[0]) + " m") +
           m(a[0] - 8, (a[1] + c[1]) / 2 + 4, n2(b[3] - b[2]) + " m", "end") +
           m(c[0] + 16, c[1] + 5, sg(r2(b[3])), "start") +
-          m(c[0] + 16, a[1] + 4, sg(r2(b[2])), "start")
+          m(c[0] + 16, pxC(b[0], b[4])[1] + 4, sg(r2(b[4])), "start")
       }
     }
     s.setAttribute("viewBox", `0 0 ${W} ${A}`)
@@ -9700,16 +9732,16 @@
         f = perfil(p, q),
         z = cota(lp(p)) + dzP(p),
         u = q.map((m) => aCU(P0, ...m)[0])
-      return [Math.min(...u), Math.max(...u), z, z + f.b]
+      return [Math.min(...u), Math.max(...u), z + f.mn, z + f.b, z]
     }
     const u = conE(e).map((m) => aCU(P0, ...m)[0])
-    return [Math.min(...u), Math.max(...u), cota(e.q.a) + dzP(e.q), cota(e.q.b) + dzP(e.q)]
+    return [Math.min(...u), Math.max(...u), cota(e.q.a) + dzP(e.q), cota(e.q.b) + dzP(e.q), cota(e.q.a) + dzP(e.q)]
   }
   const extC = () => {
     const l = lisE().filter((e) => e.T === "p" || e.T === "y")
     if (!l.length || !cx) return null
     const b = l.map(cajaC)
-    return [Math.min(...b.map((x) => x[0])), Math.max(...b.map((x) => x[1])), Math.min(...b.map((x) => x[2])), Math.max(...b.map((x) => x[3]))]
+    return [Math.min(...b.map((x) => x[0])), Math.max(...b.map((x) => x[1])), Math.min(...b.map((x) => x[2])), Math.max(...b.map((x) => x[3])), Math.min(...b.map((x) => x[4]))]
   }
   // ---- flechas: de frente al corte solo quedan las que se pueden mover en ese plano
   const ponGz1 = ponGz
@@ -9754,7 +9786,7 @@
       const b = extC(),
         k = new Set(g.l),
         o = [...P, ...Y].filter((q) => !k.has(q.k)).map((q) => cajaC(ent(q.k)))
-      g.im = { b, h: [...Array.from({ length: N[1] - N[0] + 1 }, (_, i) => cota(N[0] + i)), ...o.flatMap((q) => [q[2], q[3]]), ...g.c], u: o.flatMap((q) => [q[0], q[1]]) }
+      g.im = { b, h: [...Array.from({ length: N[1] - N[0] + 1 }, (_, i) => cota(N[0] + i)), ...o.flatMap((q) => [q[2], q[3], q[4]]), ...g.c], u: o.flatMap((q) => [q[0], q[1]]) }
     }
     const to = vm === "2" ? 8 / oc.z : 0.4,
       im = (a, L, d) => {
@@ -9767,7 +9799,7 @@
         return s === null ? null : d + s
       },
       b = g.im.b,
-      iy = im([b[2], b[3]], g.im.h, y),
+      iy = im([b[4], b[3], b[2]], g.im.h, y),
       ix = im([b[0], b[1]], g.im.u, x)
     y = iy === null ? Math.round(y * 20) / 20 : iy
     x = ix === null ? x : ix
@@ -9783,7 +9815,7 @@
       else delete q.q.dz
     })
     if (g.gp) gpv = [g.gp[0] + cx.r[0] * x, g.gp[1] + cx.r[1] * x]
-    return `Base a ${sg(r2(b[2] + y))}, ${n2(Math.abs(x))} m al costado`
+    return `${b[4] - b[2] > 0.001 ? "Arranque" : "Base"} a ${sg(r2(b[4] + y))}, ${n2(Math.abs(x))} m al costado`
   }
   // si la base queda justo en la cota de otro nivel, la pieza pasa a ese nivel
   function pasaN(g) {
