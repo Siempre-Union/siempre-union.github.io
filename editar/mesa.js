@@ -548,14 +548,16 @@
         v = pvL(p),
         z = V.z,
         e = a * z > 26,
-        f = b * z > 26
+        f = b * z > 26,
+        h0 = h
+      // donde está el punto de referencia va la manija de mover
+      h = (X, Y, t, n) => (Math.hypot(X - v[0], Y - v[1]) * z < 17 ? "" : h0(X, Y, t, n))
       return (
         (x ? h(a, 0, "xR", "Estirar") + h(-a, 0, "xL", "Estirar") : "") +
         (y ? h(0, b, "xB", "Estirar") + h(0, -b, "xT", "Estirar") : "") +
         (p.f === "r" && !p.vs && (x || y) && e && f
           ? h(a, b, "xRB", "Estirar desde la esquina") + h(-a, b, "xLB", "Estirar desde la esquina") + h(a, -b, "xRT", "Estirar desde la esquina") + h(-a, -b, "xLT", "Estirar desde la esquina")
-          : "") +
-        `<rect x="${v[0] - 5 / z}" y="${v[1] - 5 / z}" width="${10 / z}" height="${10 / z}" style="fill:var(--red);stroke:#fff" stroke-width="1.5" ${NV} pointer-events="none"/>`
+          : "")
       )
     },
     manA = (p, h) => {
@@ -566,7 +568,7 @@
         t = rad(p.an) / 2,
         c = Math.cos(t) * m - m,
         s = Math.sin(t) * m
-      return `<circle cx="${-m}" cy="0" r="${p.ri}" fill="none" style="stroke:var(--red)" stroke-width="1.3" stroke-dasharray="4 5" ${NV} pointer-events="none"/><path d="M${-m} 0L${p.ri - m} 0" style="stroke:var(--red)" stroke-width="1.5" ${NV} pointer-events="none"/><path d="M${R - m} 0H${R - m + 34 / z}" style="stroke:var(--red)" stroke-width="2" ${NV}/>${h(R - m + 34 / z, 0, "g", "Girar alrededor del centro")}${L.includes("r") ? "" : h(p.ri - m, 0, "ar", "Cambiar el radio")}${L.includes("f") ? "" : h(R - m, 0, "af", "Cambiar el fondo")}${L.includes("a") ? "" : h(c, s, "aa", "Abrir o cerrar") + h(c, -s, "aa", "Abrir o cerrar")}<rect x="${-m - 5 / z}" y="${-5 / z}" width="${10 / z}" height="${10 / z}" style="fill:var(--red);stroke:#fff" stroke-width="1.5" ${NV} pointer-events="none"/>`
+      return `<circle cx="${-m}" cy="0" r="${p.ri}" fill="none" style="stroke:var(--red)" stroke-width="1.3" stroke-dasharray="4 5" ${NV} pointer-events="none"/><path d="M${-m} 0L${p.ri - m} 0" style="stroke:var(--red)" stroke-width="1.5" ${NV} pointer-events="none"/>${L.includes("r") ? "" : h(p.ri - m, 0, "ar", "Cambiar el radio")}${L.includes("f") ? "" : h(R - m, 0, "af", "Cambiar el fondo")}${L.includes("a") ? "" : h(c, s, "aa", "Abrir o cerrar") + h(c, -s, "aa", "Abrir o cerrar")}`
     }
   function manijas() {
     const p = pz(sel)
@@ -589,8 +591,7 @@
       $("hd").innerHTML = ""
       return
     }
-    const h = (x, y, t, n) => `<g class="h" data-h="${t}" transform="translate(${x} ${y})"><title>${n}</title><circle class="z" r="${22 / z}"/><circle r="${8.5 / z}" ${NV}/></g>`,
-      gi = -b - 34 / z
+    const h = (x, y, t, n) => `<g class="h" data-h="${t}" transform="translate(${x} ${y})"><title>${n}</title><circle class="z" r="${22 / z}"/><circle r="${8.5 / z}" ${NV}/></g>`
     if (ab === "vo") {
       const f = perfil(p)
       if (p.vs) {
@@ -611,7 +612,9 @@
       return
     }
     $("hd").innerHTML =
-      `<g transform="translate(${p.x} ${p.y}) rotate(${p.g})">${p.f === "a" ? `<path d="${cam(p.pts)}Z" fill="none" style="stroke:var(--red)" stroke-dasharray="3 5" stroke-width="1" ${NV}/>` : ""}${p.f !== "c" && p.f !== "s" ? `<path d="M0 ${-b}V${gi}" style="stroke:var(--red)" stroke-width="2" ${NV}/>${h(0, gi, "g", "Girar")}` : ""}${p.f === "c" ? h(a, 0, "d", "Agrandar o achicar: cambia los m²") : p.f === "a" ? p.pts.map((q, i) => h(q[0], q[1], "n" + i, "Mover el nudo")).join("") : p.f === "s" ? manA(p, h) : manR(p, h, a, b)}${puntasV(p, h)}</g>` +
+      `<g transform="translate(${p.x} ${p.y}) rotate(${p.g})">${p.f === "a" ? `<path d="${cam(p.pts)}Z" fill="none" style="stroke:var(--red)" stroke-dasharray="3 5" stroke-width="1" ${NV}/>` : ""}${p.f === "c" ? h(a, 0, "d", "Agrandar o achicar: cambia los m²") : p.f === "a" ? p.pts.map((q, i) => h(q[0], q[1], "n" + i, "Mover el nudo")).join("") : p.f === "s" ? manA(p, h) : manR(p, h, a, b)}${puntasV(p, h)}</g>` +
+      manGi(!!(ini && ini.G), "h") +
+      (p.pv || (p.f !== "c" && p.f !== "a") ? manMo() : "") +
       (TODO ? hT : "")
   }
   // ===== vista
@@ -1152,7 +1155,7 @@
       pel = d
       return
     }
-    if (!ini || (!ini.mov && Math.hypot(c[0] - ini.p[0], c[1] - ini.p[1]) < 5)) return
+    if (!ini || (!ini.mov && Math.hypot(c[0] - ini.p[0], c[1] - ini.p[1]) < ((ini.h || ini.n) && e.pointerType === "mouse" ? 2 : 5))) return
     ini.mov = true
     const m = mun(...c)
     if (ini.vs) {
@@ -1184,7 +1187,7 @@
       return redib()
     }
     if (modo === "ed" && !ini.dib && (ini.n || ini.s) && !UI.fj) {
-      if (ini.n) moverNodo(ini, m)
+      if (ini.n) moverNodo(ini, m, e)
       else {
         const y = ini.s[0] === "y" && Y.find((v) => v.k === +ini.s.slice(1))
         moverS(ini, y && rig(y) ? imD(ini, [ent(y.k)], m, e) : m)
@@ -1220,7 +1223,10 @@
       if (Math.abs(d - r) < 7) d = r
       p.v = { ...vlm(p), d }
       arma3r()
-    } else if (ini.h === "g") giraG(ini, m)
+    } else if (ini.h === "m") {
+      mueveP(ini, m, e)
+      return redib()
+    } else if (ini.h === "g") giraG(ini, m, e)
     else if (ini.h === "d") {
       const r = Math.hypot(dx, dy)
       if (cantidad(p, PI * r * r) && !ini.av) {
@@ -2612,9 +2618,9 @@
     }
     cambio()
   }
-  function moverNodo(I, m) {
+  function moverNodo(I, m, e) {
     if (I.n === "pv") return arrastraPv(m)
-    if (I.n === "gr" || I.n === "g") return giraG(I, m)
+    if (I.n === "gr" || I.n === "g") return giraG(I, m, e)
     const o = pol()
     if (!o) return
     if (rig(o.y)) return
@@ -3859,9 +3865,9 @@
         "ub",
         "Nivel y posición",
         nom(lp(p)) + (dzP(p) ? " " + sg(dzP(p)) : "") + (p.lk ? ", bloqueada" : ""),
-        `<select id="fl" aria-label="Nivel">${niveles(lp(p))}</select>${p.e === CANCHA ? "" : alturaH(p)}${notaCruces(p, "x")}${p.e === CANCHA ? "" : nivC("fC")}<button id="fK" class="${p.lk ? "on" : ""}" aria-pressed="${!!p.lk}">${CAN(p.lk)}${p.lk ? "Bloqueada: tocá para soltar" : "Bloquear en su lugar"}</button>`,
+        `<select id="fl" aria-label="Nivel">${niveles(lp(p))}</select>${posH()}${p.e === CANCHA ? "" : alturaH(p)}${notaCruces(p, "x")}${p.e === CANCHA ? "" : nivC("fC")}<button id="fK" class="${p.lk ? "on" : ""}" aria-pressed="${!!p.lk}">${CAN(p.lk)}${p.lk ? "Bloqueada: tocá para soltar" : "Bloquear en su lugar"}</button>`,
       ) +
-      (p.e === CANCHA ? "" : giroH()) +
+      giroH() +
       acc(
         "te",
         "Texto",
@@ -5459,13 +5465,8 @@
     for (const s of [0, 90, 180, -180, -90, e9, e9 + 90, e9 - 90, e9 + 180, e9 - 180]) if (Math.abs(g - s) < 2.5) g = s
     y.g = Math.round(g * 100) / 100
   }
-  function manijaG(o) {
-    const y = o.y,
-      z = V.z,
-      p = manG(y),
-      a = aM(y, [cajaY(y)[0] / 2, 0])
-    $("hd").innerHTML =
-      `<path d="M${a[0]} ${a[1]}L${p[0]} ${p[1]}" style="stroke:var(--red)" stroke-width="2" ${NV}/><g class="h" data-n="g" transform="translate(${p[0]} ${p[1]})"><title>Girar</title><circle class="z" r="${22 / z}"/><circle r="${9 / z}" style="fill:#fff" ${NV}/><path d="M${-3.8 / z} ${2 / z}A${4.3 / z} ${4.3 / z} 0 1 1 ${2.6 / z} ${3.4 / z}M${5.2 / z} ${1 / z}L${2.4 / z} ${3.8 / z}L${1.4 / z} ${0.2 / z}" style="fill:none;stroke:var(--red)" stroke-width="1.8" ${NV}/></g>`
+  function manijaG() {
+    $("hd").innerHTML = lisE().some(fijoE) ? "" : manGi(!!(ini && ini.G), "n") + (lisE()[0].q.pv ? manMo() : "")
   }
   // cambiar de tipología. Un recorrido viejo, por nudos, pasa a bloque en el mismo lugar
   function ponTipo(y, e) {
@@ -6266,7 +6267,9 @@
   const cenE = (e) => (e.T === "p" ? [e.q.x, e.q.y] : rigE(e) ? [...e.q.p[0]] : medU(ptsE(e))),
     angE = (e) => (rigE(e) ? e.q.g || 0 : e.q.gi || 0),
     conE = (e) => (e.T === "p" ? cir3(e.q) : rigE(e) ? esqY(e.q).map((p) => aM(e.q, p)) : e.T === "y" ? e.q.p : e.T === "q" ? bordes(e.q.v) : geoU(e.q)),
-    fijoE = (e) => UI.fj || (e.T === "p" && (quieta(e.q) || e.q.e === CANCHA))
+    fijoE = (e) => UI.fj || (e.T === "p" && quieta(e.q)),
+    esCa = (e) => e.T === "p" && e.q.e === CANCHA,
+    angC = () => (P.find((p) => p.e === CANCHA) || { g: G.cancha[4] }).g
   const rot = (p, c, a) => {
       const s = Math.sin((a * PI) / 180),
         k = Math.cos((a * PI) / 180),
@@ -6350,6 +6353,103 @@
     return r
   }
   const gr2 = (v) => v.toLocaleString("es-AR", { maximumFractionDigits: 2 })
+  const n9H = () => {
+    const p = pivE(),
+      l = lisE(),
+      N9 = nueve(),
+      // la grilla se lee como en la pantalla, aunque la pieza o la vista estén giradas
+      k = ((Math.round(((l.length === 1 && !ms.size ? angE(l[0]) : 0) + (esc3 ? 0 : rv)) / 90) % 4) + 4) % 4
+    return `<div class="n9" role="group" aria-label="Punto de referencia">${N9.map((_, i) => {
+      let x = (i % 3) - 1,
+        y = Math.floor(i / 3) - 1
+      for (let j = 0; j < k; j++) [x, y] = [y, -x]
+      return (y + 1) * 3 + x + 1
+    })
+      .map((j) => [N9[j], j])
+      .map(
+        ([q, j], i) =>
+          `<button data-n9="${j}" class="${Math.hypot(q[0] - p[0], q[1] - p[1]) < 0.05 ? "on" : ""}" aria-label="Punto ${["arriba a la izquierda", "arriba al medio", "arriba a la derecha", "al medio a la izquierda", "central", "al medio a la derecha", "abajo a la izquierda", "abajo al medio", "abajo a la derecha"][i]}"></button>`,
+      )
+      .join("")}</div>`
+  }
+  // coordenadas para ubicar: 0,0 de los planos y ejes de la cancha. X a la derecha, Y hacia arriba, con la cancha derecha
+  const CX = Math.cos((-9.56 * PI) / 180),
+    SX = Math.sin((-9.56 * PI) / 180),
+    aXY = (p) => {
+      const x = p[0] + 172.63,
+        y = -p[1] - 81.26
+      return [x * CX + y * SX, -x * SX + y * CX]
+    },
+    dXY = (d) => [d[0] * CX - d[1] * SX, -(d[0] * SX + d[1] * CX)],
+    n3 = (v) => (Math.abs(v) < 0.0005 ? 0 : v).toLocaleString("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 3, useGrouping: false }),
+    posT = () => {
+      const c = aXY(pivE())
+      return `X ${n2(c[0])}, Y ${n2(c[1])}`
+    }
+  function posH() {
+    const c = aXY(pivE()),
+      z = lisE().some(fijoE)
+    return `<div class="gi" style="margin-top:10px">${n9H()}<div class="num" style="margin:0"><label for="pX">X (m)<input id="pX" inputmode="text" value="${n3(c[0])}" ${z ? "disabled" : ""}></label><label for="pY">Y (m)<input id="pY" inputmode="text" value="${n3(c[1])}" ${z ? "disabled" : ""}></label></div></div><p class="s">${z ? "Está bloqueada: soltala para moverla." : "Del punto rojo de la grilla. Con la misma X o Y, dos piezas quedan alineadas. 0,0: esquina noroeste de tus planos, con los ejes de la cancha."}</p>`
+  }
+  const parH = () =>
+    `<div class="n6">${[
+      ["l", "Izquierda"],
+      ["c", "Centro"],
+      ["r", "Derecha"],
+      ["t", "Arriba"],
+      ["m", "Medio"],
+      ["b", "Abajo"],
+    ]
+      .map((x) => `<button data-par="${x[0]}">${x[1]}</button>`)
+      .join("")}</div><p class="s">Las tres primeras igualan la X y las otras la Y, según los ejes de la cancha. Manda la que está más afuera; en Centro y Medio, el conjunto.</p>`
+  function oyePos() {
+    for (const [id, i] of [
+      ["pX", 0],
+      ["pY", 1],
+    ])
+      if ($(id)) {
+        $(id).onfocus = (e) => e.target.select()
+        $(id).onkeydown = (e) => {
+          if (e.key === "Enter") e.target.blur()
+        }
+        $(id).onchange = (e) => {
+          const v = num(e.target.value.replace("−", "-")),
+            c = aXY(pivE()),
+            d = [0, 0]
+          d[i] = v - c[i]
+          if (!isFinite(v) || Math.abs(d[i]) < 0.0004 || Math.abs(d[i]) > 9000) return ficha()
+          marca()
+          const w = dXY(d)
+          lisE().forEach((x) => mueveE(x, w[0], w[1]))
+          cambio()
+        }
+      }
+    $("ficha")
+      .querySelectorAll("[data-par]")
+      .forEach(
+        (b) =>
+          (b.onclick = () => {
+            const k = b.dataset.par,
+              i = "lcr".includes(k) ? 0 : 1,
+              l = lisE().filter((e) => !fijoE(e)),
+              cs = l.map((e) => caja(conE(e).map(aXY))),
+              mn = Math.min(...cs.map((c) => c[i])),
+              mx = Math.max(...cs.map((c) => c[i + 2]))
+            if (l.length < 2) return avisar("Elegí dos o más elementos que se puedan mover.")
+            marca()
+            l.forEach((e, j) => {
+              const c = cs[j],
+                d = [0, 0]
+              d[i] = "lb".includes(k) ? mn - c[i] : "rt".includes(k) ? mx - c[i + 2] : (mn + mx - c[i] - c[i + 2]) / 2
+              const w = dXY(d)
+              mueveE(e, w[0], w[1])
+            })
+            gpv = null
+            cambio()
+            avisar("Alineados.")
+          }),
+      )
+  }
   function giroH() {
     const l = lisE()
     if (!l.length || (esc3 && 0)) return ""
@@ -6363,9 +6463,11 @@
       "Giro",
       u ? gr2(a) + "°" : "Todas juntas",
       z
-        ? '<p class="s">Está bloqueado en su lugar. Soltalo para girarlo.</p>'
-        : `<div class="gi"><div class="n9" role="group" aria-label="Punto de referencia">${n.map((q, i) => `<button data-n9="${i}" class="${Math.hypot(q[0] - p[0], q[1] - p[1]) < 0.05 ? "on" : ""}" aria-label="Punto ${["arriba a la izquierda", "arriba al medio", "arriba a la derecha", "al medio a la izquierda", "central", "al medio a la derecha", "abajo a la izquierda", "abajo al medio", "abajo a la derecha"][i]}"></button>`).join("")}</div><div><label class="s" for="gA">${u ? "Ángulo (°)" : "Girar (°)"}</label><input id="gA" inputmode="text" value="${u ? gr2(a) : ""}" placeholder="0"><div class="fila"><button data-gd="90" title="Girar 90° a la izquierda">+90</button><button data-gd="-90" title="Girar 90° a la derecha">−90</button></div></div></div><p class="s">Gira sobre el punto de referencia. Elegilo en la grilla o arrastrá la cruz del plano. Positivo: antihorario. Cerca de otra línea, copia su alineación.</p>${u && l[0].T === "p" && l[0].q.f === "s" && l[0].q.pv ? '<button id="gC0">Volver al centro del radio</button>' : ""}`,
-    )
+        ? UI.fj
+          ? '<p class="s">Está todo bloqueado. Se suelta en Herramientas.</p>'
+          : '<p class="s">Está bloqueada en su lugar.</p><button id="fK2">Soltar para girarla</button>'
+        : `<div class="gi">${n9H()}<div><label class="s" for="gA">${u ? "Ángulo (°)" : "Girar (°)"}</label><input id="gA" inputmode="text" value="${u ? gr2(a) : ""}" placeholder="0"><div class="fila"><button data-gd="90" title="Girar 90° a la izquierda">+90</button><button data-gd="-90" title="Girar 90° a la derecha">−90</button></div></div></div><p class="s">Gira sobre el punto de referencia. En el plano, llevá el círculo rojo hasta el punto o la línea con la que querés alinear. Con Alt no se pega. Positivo: antihorario.</p>${u && l[0].T === "p" && l[0].q.f === "s" && l[0].q.pv ? '<button id="gC0">Volver al centro del radio</button>' : ""}`,
+    ) + (u ? (l[0].T === "p" ? "" : acc("ps", "Posición", posT(), posH())) : acc("ps", "Alinear entre sí", l.length + " elementos", parH()))
   }
   function oyeGi() {
     const f = $("ficha")
@@ -6375,6 +6477,13 @@
         delete lisE()[0].q.pv
         cambio()
       }
+    if ($("fK2"))
+      $("fK2").onclick = () => {
+        marca()
+        lisE().forEach((e) => e.T === "p" && delete e.q.lk)
+        cambio()
+      }
+    oyePos()
     f.querySelectorAll("[data-n9]").forEach(
       (b) =>
         (b.onclick = () => {
@@ -6423,35 +6532,148 @@
         }),
     )
   }
+  // recta de acción: sale del punto de referencia y sigue el borde o el eje más largo. Sobre ella va la manija de girar
+  function rayoG() {
+    const l = lisE(),
+      P0 = pivE(),
+      u = l.length === 1 && !ms.size,
+      a = u ? angE(l[0]) : 0,
+      q = l.flatMap(conE)
+    let b = null
+    for (const d of u && l[0].T === "p" && l[0].q.f === "s" ? [0] : [0, 90, 180, -90]) {
+      const x = Math.cos(rad(a + d)),
+        y = Math.sin(rad(a + d)),
+        L = Math.max(...q.map((p) => (p[0] - P0[0]) * x + (p[1] - P0[1]) * y))
+      if (!b || L > b.L + 0.01) b = { P: P0, w: a + d, L }
+    }
+    return b
+  }
+  function manGi(todo, k) {
+    const l = lisE(),
+      z = V.z,
+      g = ini && ini.G,
+      R = g ? { P: g.P, w: g.w + (ini.u || 0), L: g.L } : rayoG(),
+      [x, y] = [Math.cos(rad(R.w)), Math.sin(rad(R.w))],
+      c = pX(...R.P)
+    let r = R.L + 38 / z
+    // si el extremo quedó fuera de la pantalla, la manija se acerca por la misma recta
+    if (g && g.r && !esc3) r = g.r
+    else if (c[0] > 0 && c[0] < W && c[1] > 0 && c[1] < A) {
+      const d = gV(x, y)
+      for (const [p, v, a, b] of [
+        [c[0], d[0], 40, W - 40],
+        [c[1], d[1], 78, A - 78],
+      ])
+        if (Math.abs(v) > 1e-6) r = Math.min(r, Math.max(0, (v > 0 ? b - p : a - p) / v / z))
+      r = Math.max(r, 70 / z)
+    }
+    if (g) g.r = r
+    const h = [R.P[0] + x * r, R.P[1] + y * r],
+      pa = (s) => [R.P[0] + Math.cos(rad(R.w + s)) * r, R.P[1] + Math.sin(rad(R.w + s)) * r],
+      ar = Math.min(40, (34 / (r * z)) * (180 / PI)),
+      u = l.length === 1 && !ms.size
+    return `${
+      todo
+        ? `<circle cx="${R.P[0]}" cy="${R.P[1]}" r="${r}" fill="none" style="stroke:var(--red)" stroke-width="1.4" stroke-dasharray="3 5" ${NV} pointer-events="none"/><path d="M${R.P}L${h}" style="stroke:var(--red)" stroke-width="1.6" ${NV} pointer-events="none"/>`
+        : `<path d="M${pa(-ar)}A${r} ${r} 0 0 1 ${pa(ar)}" fill="none" style="stroke:var(--red)" stroke-width="2" stroke-linecap="round" ${NV} pointer-events="none"/>`
+    }<g class="h" data-${k}="${k === "h" ? "g" : "gr"}" transform="translate(${h[0]} ${h[1]})"><title>Girar: llevalo hasta donde querés alinear</title><circle class="z" r="${22 / z}"/><circle r="${9 / z}" style="fill:var(--red);stroke:#fff" ${NV}/></g>${todo ? `<text x="${h[0]}" y="${h[1] - 17 / z}" font-size="${14 / z}" style="fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-width:${4 / z}">${u ? gr2(nA(-angE(l[0]))) : gr2(nA(-((ini && ini.u) || 0)))}°</text>` : ""}`
+  }
+  // manija de mover, en el punto de referencia
+  const manMo = () => {
+    const c = pivE(),
+      z = V.z,
+      f = 4.2 / z,
+      t = 1.9 / z,
+      o = 5.6 / z
+    return `<g class="h" data-h="m" style="cursor:move" transform="translate(${c[0]} ${c[1]}) rotate(${-rv})"><title>Mover desde este punto</title><circle class="z" r="${20 / z}"/><rect x="${-9 / z}" y="${-9 / z}" width="${18 / z}" height="${18 / z}" rx="${3 / z}" style="fill:var(--red);stroke:#fff" stroke-width="1.8" ${NV}/><path d="M${-f} 0H${f}M0 ${-f}V${f}" style="stroke:#fff" stroke-width="1.6" ${NV}/><path d="${[0, 1, 2, 3].map((i) => { const [a, b] = [[1, 0], [0, 1], [-1, 0], [0, -1]][i]; return `M${a * o} ${b * o}L${a * (o - t) - b * t} ${b * (o - t) + a * t}L${a * (o - t) + b * t} ${b * (o - t) - a * t}Z` }).join("")}" style="fill:#fff"/></g>`
+  }
+  // mover tomando el punto de referencia: ese punto es el que se pega
+  function mueveP(I, m, e) {
+    const p = I.q
+    if (!I.P0) {
+      I.P0 = pivE()
+      I.rz = { V: [I.P0], C: [], B: [] }
+      I.bl = blancos([p.k])
+    }
+    let d = [m[0] - I.P0[0], m[1] - I.P0[1]]
+    pegM = null
+    if (imOn(e)) {
+      const q = imanM(I.rz, I.bl, d, tolI())
+      pegM = q.m
+      d = q.d
+    }
+    p.x = I.o.x + d[0]
+    p.y = I.o.y + d[1]
+    if ($("pX")) {
+      const c = aXY(pivE())
+      $("pX").value = n3(c[0])
+      $("pY").value = n3(c[1])
+    }
+  }
   function manijaPv() {
     const l = lisE(),
       z = V.z
     if (!l.length || modo !== "ed" || esc3 || l.some(fijoE)) return
-    const c = pivE(),
-      u = l.length === 1 && !ms.size,
-      a = (u ? angE(l[0]) : 0) - 90,
-      R = 74 / z,
-      h = [c[0] + R * Math.cos((a * PI) / 180), c[1] + R * Math.sin((a * PI) / 180)]
+    const c = pivE()
     $("hd").innerHTML =
-      `<circle cx="${c[0]}" cy="${c[1]}" r="${R}" fill="none" style="stroke:var(--red)" stroke-width="1.5" stroke-dasharray="3 5" ${NV} pointer-events="none"/><path d="M${c[0]} ${c[1]}L${h[0]} ${h[1]}" style="stroke:var(--red)" stroke-width="2" ${NV} pointer-events="none"/><g class="h" data-n="pv" transform="translate(${c[0]} ${c[1]})"><title>Punto de referencia: arrastralo</title><circle class="z" r="${22 / z}"/><circle r="${8 / z}" style="fill:#fff" ${NV}/><path d="M${-15 / z} 0H${15 / z}M0 ${-15 / z}V${15 / z}" style="stroke:var(--red)" stroke-width="2" ${NV}/></g><g class="h" data-n="gr" transform="translate(${h[0]} ${h[1]})"><title>Girar</title><circle class="z" r="${22 / z}"/><circle r="${9 / z}" style="fill:var(--red)" ${NV}/></g>${u ? `<text x="${h[0]}" y="${h[1] - 17 / z}" font-size="${13 / z}" style="fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-width:${4 / z}">${gr2(nA(-angE(l[0])))}°</text>` : ""}`
+      manGi(true, "n") +
+      `<g class="h" data-n="pv" transform="translate(${c[0]} ${c[1]})"><title>Punto de referencia: arrastralo</title><circle class="z" r="${22 / z}"/><circle r="${8 / z}" style="fill:#fff" ${NV}/><path d="M${-15 / z} 0H${15 / z}M0 ${-15 / z}V${15 / z}" style="stroke:var(--red)" stroke-width="2" ${NV}/></g>`
   }
-  function giraG(I, m) {
+  // la recta de acción pasa siempre por el mouse; solo se pega a lo que está a pocos píxeles
+  function giraG(I, m, ev) {
     const l = lisE()
     if (!l.length || l.some(fijoE)) return
     if (!I.G) {
-      const P0 = pivE()
-      I.G = { P: P0, a: Math.atan2(I.m[1] - P0[1], I.m[0] - P0[0]), s: l.map((e) => JSON.stringify(e.q)), g: angE(l[0]) }
+      const R = rayoG()
+      if (esc3) R.w = (Math.atan2(I.m[1] - R.P[1], I.m[0] - R.P[0]) * 180) / PI
+      I.G = { ...R, s: l.map((e) => JSON.stringify(e.q)), g: angE(l[0]) }
     }
     const g = I.G,
       u = l.length === 1 && !ms.size,
-      e9 = G.cancha[4]
-    let d = ((Math.atan2(m[1] - g.P[1], m[0] - g.P[0]) - g.a) * 180) / PI
-    const IM = imanG(I, d),
-      im = u ? [0, 90, 180, -90, e9, e9 + 90, e9 - 90, e9 + 180].map((x) => x - g.g) : [0, 45, 90, 135, 180, -45, -90, -135]
-    if (IM) d = IM.d
-    else for (const s of im) if (Math.abs(nA(d - s)) < 2.5) d = s
-    if (!IM) d = Math.round(d * 10) / 10
-    if (!IM && u && !im.includes(d) && im.some((s) => Math.abs(nA(d - s)) < 0.06)) d = im.find((s) => Math.abs(nA(d - s)) < 0.06)
+      e9 = G.cancha[4],
+      vx = m[0] - g.P[0],
+      vy = m[1] - g.P[1],
+      D = Math.hypot(vx, vy),
+      di = (p) => nA((Math.atan2(p[1] - g.P[1], p[0] - g.P[0]) * 180) / PI - g.w)
+    if (!esc3 && D * V.z < 6) return
+    let d = nA((Math.atan2(vy, vx) * 180) / PI - g.w),
+      ok = 0
+    if (!esc3) g.r = D
+    g.tol = esc3 ? 1 : Math.min(1.5, (7 / (D * V.z)) * (180 / PI))
+    pegM = guia = null
+    if (imOn(ev)) {
+      if (!esc3) {
+        I.bl = I.bl || blancos(l.map((e) => e.k))
+        let b = null
+        for (const t of I.bl.V) {
+          const k = Math.hypot(t.p[0] - m[0], t.p[1] - m[1]) * V.z
+          if (k < 11 && Math.hypot(t.p[0] - g.P[0], t.p[1] - g.P[1]) > 0.5 && (!b || k < b.k)) b = { k, t }
+        }
+        if (b) {
+          d = di(b.t.p)
+          g.r = Math.hypot(b.t.p[0] - g.P[0], b.t.p[1] - g.P[1])
+          ok = 1
+          pegM = { q: [], p: b.t.p, tx: "Apunta a la esquina de " + b.t.n }
+        }
+      }
+      if (!ok) {
+        const IM = imanG(I, d)
+        // el ángulo de partida no retiene: con mover 2 píxeles ya se suelta
+        if (IM && !esc3 && Math.abs(nA(IM.d)) < 0.02 && Math.abs(d) * (PI / 180) * D * V.z > 2) guia = null
+        else if (IM) {
+          d = IM.d
+          ok = 1
+        }
+      }
+      if (!ok)
+        for (const s of u ? [0, 90, 180, -90, e9, e9 + 90, e9 - 90, e9 + 180].map((x) => x - g.g) : [0, 45, 90, 135, 180, -45, -90, -135])
+          if (Math.abs(nA(d - s)) < g.tol && (esc3 || Math.abs(nA(s)) > 0.02 || Math.abs(d) * (PI / 180) * D * V.z <= 2)) {
+            d = s
+            ok = 1
+            break
+          }
+    }
+    if (!ok) d = u ? Math.round((g.g + d) * 20) / 20 - g.g : Math.round(d * 20) / 20
     l.forEach((e, i) => {
       Object.assign(e.q, JSON.parse(g.s[i]))
       giraE(e, d, g.P)
@@ -8519,7 +8741,7 @@
       for (const o of g.ej) {
         let k = (x.a - o - d) % 90
         k = ((k + 135) % 90) - 45
-        if (Math.abs(k) < 3) {
+        if (Math.abs(k) < (g.tol || 3)) {
           const s = Math.abs(k) * 0.6 + x.s
           if (!m || s < m.s) m = { s, d: d + k, q: x.q, n: x.n }
         }
@@ -8622,7 +8844,7 @@
     }
     if (!esc3 || modo !== "ed" || !T || !esce) return
     const l = lisE()
-    if (!l.length || l.some((e) => fijoE(e) || e.T === "u" || e.T === "q")) return
+    if (!l.length || l.some((e) => fijoE(e) || esCa(e) || e.T === "u" || e.T === "q")) return
     const u = l.length === 1 && !ms.size,
       e = l[0],
       P0 = pivE(),
@@ -9458,7 +9680,7 @@
           const h = chocaC(rayo(e), tocables())[0],
             k = h && (h.object.userData.p || h.object.userData.y),
             n = k && ent(k)
-          if (n && !fijoE(n)) c0 = { k, x: e.clientX, y: e.clientY, e: { clientX: e.clientX, clientY: e.clientY, pointerId: e.pointerId } }
+          if (n && !fijoE(n) && !esCa(n)) c0 = { k, x: e.clientX, y: e.clientY, e: { clientX: e.clientX, clientY: e.clientY, pointerId: e.pointerId } }
         }
       },
       true,
@@ -11552,7 +11774,7 @@
     return (rcE[b] = o)
   }
   // cuánto le falta a una línea para quedar paralela o perpendicular a la cancha
-  const difC = (a, b) => ((((G.cancha[4] - (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / PI) % 90) + 135) % 90) - 45
+  const difC = (a, b) => ((((angC() - (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / PI) % 90) + 135) % 90) - 45
   function blancos(ks, gu = true, tod = false) {
     const s = new Set(ks),
       o = { V: [], B: [] },
@@ -12228,7 +12450,7 @@
       ficL()
       const f = $("ficha"),
         pie = f.querySelector(".pie")
-      if (!f.hidden && modo === "ed" && pie && lisE().some((e) => (e.T === "p" && e.q.e !== CANCHA) || rigE(e))) {
+      if (!f.hidden && modo === "ed" && pie && lisE().some((e) => e.T === "p" || rigE(e))) {
         const b = document.createElement("button")
         b.id = "fAl"
         b.textContent = "Alinear"
@@ -12309,6 +12531,144 @@
     avisar(UI.im ? "Imán prendido: las piezas se pegan a bordes, esquinas y guías." : "Imán apagado.")
   }
   $("bGu").onclick = () => empezar({ ln: "gu" })
+  // ===== regla, como la de Archicad: punto a punto, con tramo, X, Y, ángulo, total y área
+  $("bMe").onclick = () => empezar({ me: 1 })
+  function puntoR(m) {
+    const T0 = 12 / V.z,
+      a = dib.p[dib.p.length - 1]
+    if (!imOn(dib.ev)) return { p: m }
+    const t = cercaP(m, T0)
+    if (t) return { p: t.p, tx: "Esquina de " + t.n }
+    if (a) {
+      // al pie de la perpendicular: el ancho real de una circulación
+      let b = null
+      for (const l of dib.bl.B) {
+        const k = pun(pt2(a, l.q[0]), l.w)
+        if (Math.abs(k) < 0.02) continue
+        const f = [a[0] + l.w[0] * k, a[1] + l.w[1] * k],
+          h = pun(pt2(l.q[0], f), l.u),
+          D = lar(pt2(f, m))
+        if (D < T0 * 1.3 && (l.inf || (h > -0.05 && h < l.L + 0.05)) && (!b || D < b.D)) b = { D, f, l }
+      }
+      if (b) return { p: b.f, tx: "Perpendicular a " + b.l.n, pe: 1, l: b.l }
+    }
+    const l = cercaL(m, T0)
+    if (l) {
+      const k = pun(pt2(l.q[0], m), l.u)
+      return { p: [l.q[0][0] + l.u[0] * k, l.q[0][1] + l.u[1] * k], tx: "Sobre " + l.n, l }
+    }
+    if (a) {
+      const q = segP(a, m, 0)
+      if (lar(pt2(q, m)) < 8 / V.z) return { p: q }
+    }
+    return { p: m }
+  }
+  const barMe = barra
+  barra = function () {
+    if (!dib || !dib.me) return barMe()
+    const b = $("dib"),
+      n = dib.p.length
+    b.hidden = false
+    b.innerHTML = `<span id="meT">${n ? "" : "Tocá el primer punto. Se pega a esquinas y bordes."}</span>${n ? '<button id="dU">Sacar punto</button><button id="dO">Medir otra</button>' : ""}<button id="dC" class="pri">Listo</button>`
+    if (n) {
+      $("dU").onclick = () => {
+        dib.p.pop()
+        dib.fin = 0
+        barra()
+        redib()
+      }
+      $("dO").onclick = otraM
+    }
+    $("dC").onclick = finDib
+  }
+  const otraM = () => {
+    dib.p = []
+    dib.fin = 0
+    barra()
+    redib()
+  }
+  const punMe = punto
+  punto = function (m) {
+    if (!dib || !dib.me) return punMe(m)
+    if (dib.fin) {
+      if (performance.now() - dib.tf < 600) return
+      dib.p = []
+      dib.fin = 0
+    }
+    const q = puntoR(m).p,
+      a = dib.p[dib.p.length - 1]
+    // tocar dos veces el mismo lugar cierra la medición
+    if (a && lar(pt2(a, q)) < 3 / V.z) (dib.fin = dib.p.length > 1 ? 1 : 0), (dib.tf = performance.now())
+    else dib.p.push([...q])
+    barra()
+    redib()
+  }
+  const terMe = terminar
+  terminar = function () {
+    if (!dib || !dib.me) return terMe()
+    if (dib.p.length > 1) dib.fin = 1
+    redib()
+  }
+  $("svg").addEventListener("pointermove", (e) => dib && dib.me && (dib.ev = { altKey: e.altKey }), true)
+  addEventListener("keydown", (e) => {
+    if (e.key.toLowerCase() !== "m" || e.ctrlKey || e.metaKey || e.altKey || dib || esc3 || modo !== "ed" || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || document.querySelector("dialog[open]")) return
+    $("bMe").click()
+  })
+  const pinMe = pinta
+  pinta = function () {
+    pinMe()
+    if (!dib || !dib.me || esc3) return
+    const z = V.z,
+      d = dib
+    d.bl = d.bl || blancos([])
+    const s = d.c && !d.fin ? puntoR(d.c) : null,
+      q = d.p.map((p) => [...p])
+    if (s && q.length && lar(pt2(q[q.length - 1], s.p)) > 2 / z) q.push(s.p)
+    const T = (x, y, t, g) =>
+      `<text transform="translate(${x} ${y})" y="${g || 0}" font-size="${14 / z}" style="fill:var(--ink);font-weight:700;paint-order:stroke;stroke:var(--bg);stroke-width:${5 / z}">${t}</text>`
+    let h = "",
+      tt = 0
+    const Q = q.map(aXY),
+      ar = Q.length > 2 ? Math.abs(Q.reduce((a, p, i) => a + p[0] * Q[(i + 1) % Q.length][1] - Q[(i + 1) % Q.length][0] * p[1], 0)) / 2 : 0
+    if (Q.length > 2) h += `<path d="${cam(q)}Z" style="fill:#0b7fc2" fill-opacity=".1"/><path d="M${q[q.length - 1]}L${q[0]}" style="stroke:#0b7fc2" stroke-width="1.2" stroke-dasharray="3 5" ${NV}/>`
+    if (q.length > 1) h += `<path d="${cam(q)}" fill="none" style="stroke:var(--bg)" stroke-width="5" ${NV}/><path d="${cam(q)}" fill="none" style="stroke:#0b7fc2" stroke-width="2.4" ${NV}/>`
+    for (let i = 1; i < q.length; i++) {
+      const v = pt2(q[i - 1], q[i]),
+        L = lar(v),
+        // el número va al costado del tramo, no encima
+        n = gV(-v[1] / L, v[0] / L),
+        k = n[1] > 0 ? -1 : 1,
+        o = iV(n[0] * k * (Math.abs(n[0]) * 18 + 13), n[1] * k * (Math.abs(n[0]) * 18 + 13))
+      tt += L
+      if (L * z > 34) h += T((q[i - 1][0] + q[i][0]) / 2 + o[0] / z, (q[i - 1][1] + q[i][1]) / 2 + o[1] / z, n2(L) + " m", 5 / z)
+    }
+    h += d.p.map((p) => `<circle cx="${p[0]}" cy="${p[1]}" r="${4.5 / z}" style="fill:#0b7fc2;stroke:#fff" stroke-width="1.6" ${NV}/>`).join("")
+    if (s) {
+      if (s.l) h += `<path d="${s.l.inf ? lineaG({ a: s.l.q[0], b: s.l.q[1] }) : cam(s.l.q)}" style="stroke:#0b7fc2" stroke-width="4" stroke-opacity=".5" fill="none" ${NV}/>`
+      h += `<rect x="${s.p[0] - 5 / z}" y="${s.p[1] - 5 / z}" width="${10 / z}" height="${10 / z}" fill="none" style="stroke:#0b7fc2" stroke-width="2.4" ${NV}/>`
+    }
+    $("im").innerHTML = h
+    $("hd").innerHTML = ""
+    $("pet").hidden = true
+    if (s && s.tx) {
+      $("gz").hidden = false
+      $("gz").textContent = s.tx
+      $("gz").style.left = "50%"
+      $("gz").style.top = "76px"
+    }
+    if ($("meT") && d.p.length) {
+      const n = Q.length
+      let t = "Tocá el segundo punto."
+      if (n > 1) {
+        const a = Q[n - 2],
+          b = Q[n - 1],
+          dx = b[0] - a[0],
+          dy = b[1] - a[1]
+        t = `<b>${n2(Math.hypot(dx, dy))} m</b> <small>X ${n2(Math.abs(dx))} · Y ${n2(Math.abs(dy))} · ${gr2((Math.atan2(dy, dx) * 180) / PI)}°</small>${n > 2 ? `<br><small>Total ${n2(tt)} m · Área ${n2(ar)} m²</small>` : ""}`
+      }
+      $("meT").innerHTML = t
+    }
+  }
   // ===== orientación de la planta
   let vueR = 0
   function giraV(g) {
@@ -12346,8 +12706,8 @@
     const k = Math.abs(difC(a, b))
     avisar(k > 0.004 && k < 1 ? `Vista alineada a esa línea, que está torcida ${gr2(k)}° respecto de la cancha.` : "Vista alineada. Las piezas no se movieron.")
   }
-  const nomRv = () => (!rv ? "Como los planos" : Math.abs(nA(rv + G.cancha[4])) < 0.01 ? "Cancha derecha" : "Girada " + gr2(rv) + "°")
-  $("rCa").onclick = () => giraV(-G.cancha[4])
+  const nomRv = () => (!rv ? "Como los planos" : Math.abs(nA(rv + angC())) < 0.01 ? "Cancha derecha" : "Girada " + gr2(rv) + "°")
+  $("rCa").onclick = () => giraV(-angC())
   $("rLi").onclick = () => empezar({ ln: "vi" })
   $("r90").onclick = () => giraV(rv + 90)
   $("rPl").onclick = () => giraV(0)
