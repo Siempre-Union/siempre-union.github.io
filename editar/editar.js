@@ -3,8 +3,9 @@
   const $ = (i) => document.getElementById(i),
     esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]),
     EST = { sin: "Sin empezar", curso: "En curso", entregado: "Entregado" },
-    APP = { mesa: "mesa.html", relevamiento: "../relevamiento/", secuencia: "secuencia.html" },
-    MAX = 50 * 1048576
+    APP = { mesa: "mesa.html", relevamiento: "../relevamiento/", secuencia: "secuencia.html", diagramas: "diagramas.html" },
+    MAX = 50 * 1048576,
+    INT = ["mesa", "secuencia", "diagramas"] // todavía no se publican
   let yo = null,
     ents = [],
     pzs = [],
@@ -92,7 +93,7 @@
       .join("")}</span><button class="pri" id="su">Subir archivos</button><button id="li">Agregar link</button><input type="file" id="fi" multiple hidden></div>${subiendo ? `<p>Subiendo ${subiendo} ${subiendo > 1 ? "archivos" : "archivo"}…</p><div class="sube"><i></i></div>` : ""}<div class="piezas">${p
       .map((x) => {
         const im = x.tipo === "archivo" && /^image\/(png|jpe?g|webp|gif|avif)$/.test(x.mime) && links[x.destino]
-        return `<article class="pz"><button class="mi" data-ab="${x.id}" ${im ? `style="background-image:url('${esc(im)}')" aria-label="Abrir ${esc(x.titulo)}"` : ""}>${im ? "" : esc(ext(x))}</button><div class="da"><b>${esc(x.titulo)}</b><small>${esc(x.detalle || (x.tipo === "archivo" ? peso(x.bytes) : ""))}${x.autor ? (x.detalle || x.bytes ? ", " : "") + esc(CAU.quien(x.autor).nombre) : ""}</small></div><div class="pie"><label class="sw" ${x.destino === "mesa" || x.destino === "secuencia" ? 'title="La toma de partido se publica con el recorrido, que es la próxima etapa"' : ""}><input type="checkbox" data-pu="${x.id}" ${x.publicado ? "checked" : ""} ${x.destino === "mesa" || x.destino === "secuencia" ? "disabled" : ""}>Público</label>${x.tipo === "app" ? "" : `<button data-me="${x.id}" aria-label="Más opciones de ${esc(x.titulo)}">⋯</button>`}</div></article>`
+        return `<article class="pz"><button class="mi" data-ab="${x.id}" ${im ? `style="background-image:url('${esc(im)}')" aria-label="Abrir ${esc(x.titulo)}"` : ""}>${im ? "" : esc(ext(x))}</button><div class="da"><b>${esc(x.titulo)}</b><small>${esc(x.detalle || (x.tipo === "archivo" ? peso(x.bytes) : ""))}${x.autor ? (x.detalle || x.bytes ? ", " : "") + esc(CAU.quien(x.autor).nombre) : ""}</small></div><div class="pie"><label class="sw" ${INT.includes(x.destino) ? 'title="La toma de partido se publica con el recorrido, que es la próxima etapa"' : ""}><input type="checkbox" data-pu="${x.id}" ${x.publicado ? "checked" : ""} ${INT.includes(x.destino) ? "disabled" : ""}>Público</label>${x.tipo === "app" ? "" : `<button data-me="${x.id}" aria-label="Más opciones de ${esc(x.titulo)}">⋯</button>`}</div></article>`
       })
       .join("")}</div>${p.length ? "" : '<p class="doc">La carpeta está vacía. Subí archivos o arrastralos hasta acá.</p>'}<section class="publ"><label class="sw"><input type="checkbox" id="pe" ${e.publicado ? "checked" : ""}><b>Mostrar este entregable en Ver</b></label><p>En Ver aparecen solo los elementos marcados como públicos, con este texto:</p><textarea id="tp" maxlength="3900" placeholder="Contale al hincha qué es y para qué sirve">${esc(e.texto_publico)}</textarea></section></div>`
   }
@@ -260,7 +261,7 @@
         return ingreso("Esa cuenta no es del equipo del plan.")
       }
       const a = new URLSearchParams(location.search).get("a")
-      if (a && /^(mesa|secuencia)\.html(\?alt=[\w-]+)?$/.test(a)) return location.replace(a)
+      if (a && /^(mesa|secuencia|diagramas)\.html(\?alt=[\w-]+)?$/.test(a)) return location.replace(a)
       const lee = async () => {
         ;[ents, pzs] = await Promise.all([CAU.entregables(), CAU.piezas()])
         await firma()
