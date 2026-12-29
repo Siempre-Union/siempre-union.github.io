@@ -366,6 +366,22 @@
     p.y += s[0] * n + s[1] * c
   }
   // ===== mesa
+  // giro de la planta: solo cambia cómo se mira, no las coordenadas. Es de cada persona, no de la alternativa
+  let rv = 0,
+    cR = 1,
+    sR = 0
+  const gV = (x, y) => [x * cR - y * sR, x * sR + y * cR],
+    iV = (x, y) => [x * cR + y * sR, -x * sR + y * cR],
+    pX = (x, y) => {
+      const q = gV(x, y)
+      return [q[0] * V.z + V.x + W / 2, q[1] * V.z + V.y + A / 2]
+    },
+    ponRv = (g) => {
+      rv = ((((g + 180) % 360) + 360) % 360) - 180
+      if (Math.abs(rv) < 1e-6) rv = 0
+      cR = Math.cos((rv * PI) / 180)
+      sR = Math.sin((rv * PI) / 180)
+    }
   const cam = (p) => "M" + p.map((q) => q[0] + " " + q[1]).join("L"),
     NV = 'vector-effect="non-scaling-stroke"'
   function fondo() {
@@ -389,13 +405,14 @@
     NS = "http://www.w3.org/2000/svg"
   function pinta() {
     raf = 0
-    if (CA.sd && (hi || sel || si || pa || esN || (pest !== "X" && $("capas").hidden))) CA.sd = false
+    if (CA.sd && (hi || sel || si || pa || esN)) CA.sd = false
     for (const i of ["pz", "sy", "hd"]) $(i).style.display = CA.sd ? "none" : ""
     const z = V.z,
       t = (s, x, y, an, px, st = "") => `<text transform="translate(${x} ${y}) rotate(${an})" font-size="${px / z}" style="${st}">${esc(s)}</text>`
-    $("v").setAttribute("transform", `translate(${W / 2 + V.x} ${A / 2 + V.y}) scale(${z})`)
+    $("v").setAttribute("transform", `translate(${W / 2 + V.x} ${A / 2 + V.y}) scale(${z})${rv ? ` rotate(${rv})` : ""}`)
     $("vias").style.opacity = z < 1.1 ? 1 : z < 1.5 ? (1.5 - z) / 0.4 : 0
     $("cerca").style.opacity = esA() === "C" ? 0 : 1
+    recD()
     $("exi").style.display = exiV() && !CA.sd && !esN && esA() !== "C" ? "" : "none"
     $("lim").style.display = CA[esN && !esc3 ? "limq" : "lim"] ? "" : "none"
     $("som").style.display = esN && !esc3 ? "none" : ""
@@ -562,7 +579,7 @@
       [a, b] = medio(p),
       hT =
         L && lp(p) === nl
-          ? `<g class="h ht" data-h="t" transform="translate(${L.x} ${L.y - L.al / 2 - 13 / z})"><title>Mover el texto</title><circle class="z" r="${18 / z}"/><rect x="${-10 / z}" y="${-10 / z}" width="${20 / z}" height="${20 / z}" rx="${5 / z}" ${NV}/><path d="M${-4.5 / z} ${-4 / z}H${4.5 / z}M0 ${-4 / z}V${5 / z}" ${NV}/></g>`
+          ? `<g class="h ht" data-h="t" transform="translate(${L.x - (L.al / 2 + 13 / z) * sR} ${L.y - (L.al / 2 + 13 / z) * cR}) rotate(${-rv})"><title>Mover el texto</title><circle class="z" r="${18 / z}"/><rect x="${-10 / z}" y="${-10 / z}" width="${20 / z}" height="${20 / z}" rx="${5 / z}" ${NV}/><path d="M${-4.5 / z} ${-4 / z}H${4.5 / z}M0 ${-4 / z}V${5 / z}" ${NV}/></g>`
           : ""
     if (ab === "te" || (TODO && quieta(p))) {
       $("hd").innerHTML = hT
@@ -600,6 +617,7 @@
   // ===== vista
   let vuelo = 0
   function ver(x, y, z) {
+    ;[x, y] = gV(x, y)
     const d = { x: -x * z, y: -y * z, z }
     cancelAnimationFrame(vuelo)
     if (matchMedia("(prefers-reduced-motion:reduce)").matches) {
@@ -620,13 +638,15 @@
       if (q < 1) vuelo = requestAnimationFrame(p)
     })(t0)
   }
+  const enc2 = (w, h, b) => Math.min(W / (w * Math.abs(cR) + h * Math.abs(sR)), (A - b) / (w * Math.abs(sR) + h * Math.abs(cR)))
   const ir = {
     C: () => ver(850, 1150, Math.min(W / 9600, A / 6900)),
-    E: () => ver(-30, 215, Math.min(W / 1650, A / 1120)),
+    E: () => ver(-30, 215, enc2(1650, 1120, 0)),
     M: () => {
       const b = esN ? 150 : 0,
-        z = Math.min(W / 345, (A - b) / (b ? 225 : 215))
-      ver(-10, 2 + (b * 0.42) / z, z)
+        z = enc2(345, b ? 225 : 215, b),
+        o = iV(0, (b * 0.42) / z)
+      ver(-10 + o[0], 2 + o[1], z)
     },
   }
   function zoom(f, cx = W / 2, cy = A / 2) {
@@ -638,7 +658,7 @@
     V.z = z
     redib()
   }
-  const mun = (x, y) => [(x - W / 2 - V.x) / V.z, (y - A / 2 - V.y) / V.z]
+  const mun = (x, y) => iV((x - W / 2 - V.x) / V.z, (y - A / 2 - V.y) / V.z)
   // ===== mesa auxiliar
   const radB = (m) => Math.max(5, 38 * Math.sqrt(m / 21037.4)),
     bola = (e, m) => {
@@ -1314,8 +1334,9 @@
       if (quieta(p)) return avisar("Está bloqueado en su lugar.")
       marca()
       const k = e.shiftKey ? 10 : 1
-      p.x += d[0] * k
-      p.y += d[1] * k
+      const dv = iV(d[0], d[1])
+      p.x += dv[0] * k
+      p.y += dv[1] * k
       guardar()
       redib()
     } else if ((e.key === "Delete" || e.key === "Backspace") && modo === "ed") {
@@ -1508,7 +1529,25 @@
       .p.map((p) => p.map((r) => cam(r) + "Z").join(""))
       .join("")
   const exiV = () => CA.exi || (pest === "X" && modo === "ed"),
-    veB = (b) => (CA.sd ? est(b) === "d" : exiV())
+    // UI.dm: null sigue a "Lo existente"; true o false manda sobre lo que se demuele
+    verD = () => (typeof UI.dm === "boolean" ? UI.dm : exiV()),
+    veB = (b) => (CA.sd ? est(b) === "d" : est(b) === "d" ? verD() || xb === b : exiV()),
+    ponD = (v) => {
+      UI.dm = v
+      guardaUI()
+      if (CA.sd) solo(false)
+      if (!v && xb && est(xb) === "d") {
+        xb = null
+        ficha()
+      }
+    },
+    refD = () => {
+      if (!$("capas").hidden) capas()
+      if (pest === "X") auxiliar()
+      pinta()
+      if (esc3) arma3()
+    }
+  const hayD = () => Object.keys(BI).some((b) => est(b) === "d")
   const muE = (s) =>
     `<svg class="mu" viewBox="0 0 34 24" aria-hidden="true"><rect x="1" y="1" width="32" height="22" rx="4" fill="${ES[s].c}" stroke="#77777f"/>${s === "u" ? '<path d="M3 21L21 3M13 21L31 3" stroke="#fff" stroke-width="3"/>' : s === "d" ? '<path d="M9 5L25 19M25 5L9 19" stroke="#fff" stroke-width="2.5"/>' : ""}</svg>`
   const rbs = {},
@@ -1530,10 +1569,43 @@
       ficha()
     }
   }
+  // huella de lo que se demuele, recortada del dibujo de fondo cuando está oculto. Lo que queda encima se conserva
+  let kD = "",
+    nD = 0
+  function recD() {
+    const g = $("exi"),
+      d = Object.keys(EX.b).filter((b) => !SUELO.includes(b) && est(b) === "d"),
+      k = exiV() && !verD() && d.length ? d.join() + "|" + Object.keys(EX.b).filter((b) => est(b) !== "d").length : ""
+    if (k === kD) return
+    kD = k
+    $("v").querySelectorAll("mask").forEach((m) => m.remove())
+    if (!k) return g.removeAttribute("mask")
+    const id = "edm" + ++nD,
+      m = document.createElementNS(NS, "mask"),
+      tr = (l, c, w) => l.map((b) => `<path d="${camE(b)}" fill="${c}" stroke="${c}" stroke-width="${w}" fill-rule="evenodd"/>`).join("")
+    m.id = id
+    for (const [a, v] of Object.entries({ maskUnits: "userSpaceOnUse", x: -400, y: -400, width: 900, height: 900 })) m.setAttribute(a, v)
+    m.innerHTML =
+      '<rect x="-400" y="-400" width="900" height="900" fill="#fff"/>' +
+      tr(d, "#000", 1.2) +
+      tr(
+        Object.keys(EX.b).filter((b) => !SUELO.includes(b) && est(b) !== "d"),
+        "#fff",
+        0,
+      )
+    $("v").querySelector("defs").append(m)
+    g.setAttribute("mask", `url(#${id})`)
+  }
+  const enD = (r) => {
+    const s = [0, 1, 2, 3, 4, 5].map((i) => r[Math.floor((i * r.length) / 6)]),
+      c = [s.reduce((a, p) => a + p[0], 0) / 6, s.reduce((a, p) => a + p[1], 0) / 6],
+      en = (e) => Object.keys(EX.b).some((b) => !SUELO.includes(b) && (est(b) === "d") === e && mod(b).p.some((x) => dentro(c, x[0])))
+    return en(true) && !en(false)
+  }
   function bloques2() {
     const z = V.z,
       g = $("eb")
-    if (esN || (esA() !== "M" && !CA.sd && !xb) || !(exiV() || CA.sd)) {
+    if (esN || (esA() !== "M" && !CA.sd && !xb) || !(exiV() || verD() || xb || CA.sd)) {
       g.innerHTML = ""
       return
     }
@@ -1645,12 +1717,15 @@
       g = { d: [], q: [], u: [] }
     for (const b in BI) g[est(b)].push(b)
     $("ban").innerHTML =
-      `<div class="ent">${c.length ? `<h3>Hay cruces para resolver</h3><div class="lis">${c.map((x) => `<button data-pk="${x[0].k}">${esc(E[x[0].e].n)} pisa ${BI[x[1]]}: unos ${n0.format(x[2])} m²</button>`).join("")}</div>` : ""}<label class="sd" for="sd">Ver solo lo que se demuele<input type="checkbox" role="switch" id="sd" ${CA.sd ? "checked" : ""}></label>${["d", "q", "u"].map((s) => (g[s].length ? `<h3>${ES[s].n}</h3><div class="lis">${g[s].map((b) => `<button data-x="${b}" class="zl">${muE(s)}<span>${BI[b]}${mod(b) ? (SUELO.includes(b) ? "" : ", " + n0.format(mod(b).a) + " m²" + (mod(b).pr ? ", volumen provisorio" : " en planta")) : ", sin modelar"}${s === "d" ? `<br><i>${esc(X[b].m)}</i>` : ""}</span></button>`).join("")}</div>` : "")).join("")}<p class="s">Tocá un bloque para decidir. En la planta ves los de cada nivel.</p></div>`
+      `<div class="ent">${c.length ? `<h3>Hay cruces para resolver</h3><div class="lis">${c.map((x) => `<button data-pk="${x[0].k}">${esc(E[x[0].e].n)} pisa ${BI[x[1]]}: unos ${n0.format(x[2])} m²</button>`).join("")}</div>` : ""}<label class="sd" for="dm">Mostrar lo que se demuele<input type="checkbox" role="switch" id="dm" ${CA.sd || verD() ? "checked" : ""}></label><label class="sd" for="sd">Ver solo lo que se demuele<input type="checkbox" role="switch" id="sd" ${CA.sd ? "checked" : ""}></label>${["d", "q", "u"].map((s) => (g[s].length ? `<h3>${ES[s].n}</h3><div class="lis">${g[s].map((b) => `<button data-x="${b}" class="zl">${muE(s)}<span>${BI[b]}${mod(b) ? (SUELO.includes(b) ? "" : ", " + n0.format(mod(b).a) + " m²" + (mod(b).pr ? ", volumen provisorio" : " en planta")) : ", sin modelar"}${s === "d" ? `<br><i>${esc(X[b].m)}</i>` : ""}</span></button>`).join("")}</div>` : "")).join("")}<p class="s">Tocá un bloque para decidir. En la planta ves los de cada nivel.</p></div>`
+    $("dm").onchange = (e) => {
+      ponD(e.target.checked)
+      refD()
+    }
     $("sd").onchange = (e) => {
       solo(e.target.checked)
-      if (!$("capas").hidden) capas()
-      pinta()
-      if (esc3) arma3()
+      if (CA.sd && !hayD()) avisar("Todavía no marcaste nada para demoler.")
+      refD()
     }
   }
   function fichaX() {
@@ -1699,7 +1774,7 @@
       marca()
       X[b] = { s: "d", m }
       cambio()
-      avisar(BI[b] + " se demuele.")
+      avisar(BI[b] + " se demuele." + (verD() ? "" : " Está oculto: se prende en Capas."))
     }
     $("xt").oninput = () => ($("xe").textContent = "")
   }
@@ -1988,7 +2063,8 @@
   function capas() {
     const sw = [
       ["exi", "Lo existente"],
-      ["sd", "Solo lo que se demuele"],
+      ["dm", "Lo que se demuele"],
+      ["sd", "Ver solo lo que se demuele"],
       ["lim", "Límites municipales"],
       ["sim", "Símbolos"],
       ["urb", "Manchas y flujos urbanos"],
@@ -1998,7 +2074,7 @@
     ]
     $("capas").innerHTML =
       `<b style="margin-top:0">Textos de los espacios</b><select id="c_tx" aria-label="Textos de los espacios">${TXO(UI.tx)}</select>` +
-      sw.map((x) => `<label for="c_${x[0]}">${x[1]}<input type="checkbox" role="switch" id="c_${x[0]}" ${CA[clv(x[0])] ? "checked" : ""}></label>`).join("") +
+      sw.map((x) => `<label for="c_${x[0]}">${x[1]}<input type="checkbox" role="switch" id="c_${x[0]}" ${(x[0] === "dm" ? CA.sd || verD() : CA[clv(x[0])]) ? "checked" : ""}></label>`).join("") +
       `<label for="c_os" style="border-top:1px solid var(--line);margin-top:6px;padding-top:4px">Modo oscuro<input type="checkbox" role="switch" id="c_os" ${osc() ? "checked" : ""}></label><b>Espacio público y privado</b><select id="c_q" aria-label="Situación"><option value="0">No mostrar</option>${Q.filter(
         (q) => modo === "ed" || q.p.length,
       )
@@ -2008,7 +2084,11 @@
         )}</select><button id="c_so" class="fso"><b>Sol y sombras</b><span>${SO.on ? fecT(SO.d) + ", " + horT(SO.h) : "apagado"}</span></button><p class="s" style="margin:10px 0 0;font-size:13px">Calles: © colaboradores de OpenStreetMap. La laguna es orientativa.</p>`
     for (const x of sw)
       $("c_" + x[0]).onchange = (e) => {
-        if (x[0] === "sd") solo(e.target.checked)
+        if (x[0] === "sd" || x[0] === "dm") {
+          x[0] === "sd" ? solo(e.target.checked) : ponD(e.target.checked)
+          if (CA.sd && !hayD()) avisar("Todavía no marcaste nada para demoler.")
+          return refD()
+        }
         else CA[clv(x[0])] = e.target.checked
         if (pest === "X") auxiliar()
         pinta()
@@ -2501,8 +2581,9 @@
     }
     const mn = o.ab ? 2 : 3
     q.hidden = false
-    q.style.left = Math.max(120, Math.min(W - 120, W / 2 + V.x + p[0] * V.z)) + "px"
-    q.style.top = Math.max(64, A / 2 + V.y + p[1] * V.z) + "px"
+    const pp = pX(p[0], p[1])
+    q.style.left = Math.max(120, Math.min(W - 120, pp[0])) + "px"
+    q.style.top = Math.max(64, pp[1]) + "px"
     q.innerHTML = b
       ? `${o.ab ? "" : `<button data-a="des" class="${herr === "des" ? "on" : ""}">Desplazar borde</button><button data-a="cur" class="${herr === "cur" ? "on" : ""}">Curvar</button>`}<button data-a="ins">Insertar nudo</button>${!o.ab && o.v[i][2] ? '<button data-a="rec">Enderezar</button>' : ""}`
       : `<button data-a="bn" ${o.v.length <= mn ? "disabled" : ""}>Borrar nudo</button>`
@@ -2580,8 +2661,9 @@
   }
   function moverS(I, m) {
     if (I.s[0] === "x" || (I.s[0] === "u" && pa !== +I.s.slice(1))) {
-      V.x += (m[0] - I.m[0]) * V.z
-      V.y += (m[1] - I.m[1]) * V.z
+      const d = gV(m[0] - I.m[0], m[1] - I.m[1])
+      V.x += d[0] * V.z
+      V.y += d[1] * V.z
       I.nada = 1
       return
     }
@@ -3058,7 +3140,7 @@
     bloques3()
     gr.userData.n1 = gr.userData.n2 = gr.children.length
     if (CA.sd) return dib3()
-    if (exiV()) for (const p of G.ex) for (const r of p) linea([...r, r[0]], 0.05, K3("#5b5f72", "#9da2b3"), 0.6)
+    if (exiV()) for (const p of G.ex) for (const r of p) if (verD() || !enD(r)) linea([...r, r[0]], 0.05, K3("#5b5f72", "#9da2b3"), 0.6)
     gr.userData.n2 = gr.children.length
     for (const p of P) {
       const l = lp(p),
@@ -3481,7 +3563,7 @@
     }
     const an0 = (p) => p.t !== 0 && (hi ? enHi(p) && trz(lp(p)) : lp(p) === nl)
     const vis = ord.filter(an0),
-      key = z.toFixed(3) + UI.tx + nl + JSON.stringify(hi) + modo + JSON.stringify(vis)
+      key = rv.toFixed(3) + "|" + z.toFixed(3) + UI.tx + nl + JSON.stringify(hi) + modo + JSON.stringify(vis)
     if (key === lbK) return lbH
     lbK = key
     LB = {}
@@ -3489,13 +3571,13 @@
       fu = ""
     const pu = [],
       col = (a, b) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1],
-      cj = vis.map((p) => caja(cir3(p)).map((v) => v * z))
+      cj = vis.map((p) => caja(cir3(p).map((q) => gV(q[0], q[1]))).map((v) => v * z))
     if (!hi && z < 0.4) return (lbH = "")
     vis.forEach((p, i) => {
       const [a, b] = medio(p),
         n = E[p.e].n.replace(/(\d) m\b/, "$1\u00a0m"),
-        ca = Math.abs(Math.cos((p.g * PI) / 180)),
-        sa = Math.abs(Math.sin((p.g * PI) / 180)),
+        ca = Math.abs(Math.cos(((p.g + rv) * PI) / 180)),
+        sa = Math.abs(Math.sin(((p.g + rv) * PI) / 180)),
         an = (a * ca + b * sa) * z * 1.62,
         al = (a * sa + b * ca) * z * 1.5,
         fs = Math.max(13, Math.min(20, an / 9)),
@@ -3513,12 +3595,13 @@
         const mm = (ls.length + 1) * fs * 1.15 < al,
           k = ls.length + (mm ? 1 : 0),
           y0 = -(k / 2 - 0.8) * fs * 1.15,
-          X = (p.x + dx) * z,
-          Y0 = (p.y + dy) * z,
+          ce = gV(p.x + dx, p.y + dy),
+          X = ce[0] * z,
+          Y0 = ce[1] * z,
           r = [X - lar / 2, Y0 - k * fs * 0.6, X + lar / 2, Y0 + k * fs * 0.6]
         pu.push(r)
         LB[p.k] = { x: p.x + dx, y: p.y + dy, al: (k * fs * 1.15) / z, dn: 1 }
-        h += `<text transform="translate(${p.x + dx} ${p.y + dy})" font-size="${fs / z}" style="fill:${txE(p.e)}">${ls.map((s, j) => `<tspan x="0" y="${(y0 + j * fs * 1.15) / z}">${esc(s)}</tspan>`).join("")}${mm ? `<tspan x="0" y="${(y0 + ls.length * fs * 1.15) / z}" style="font-weight:400">${n2(p.m)} m²</tspan>` : ""}</text>`
+        h += `<text transform="translate(${ce[0]} ${ce[1]})" font-size="${fs / z}" style="fill:${txE(p.e)}">${ls.map((s, j) => `<tspan x="0" y="${(y0 + j * fs * 1.15) / z}">${esc(s)}</tspan>`).join("")}${mm ? `<tspan x="0" y="${(y0 + ls.length * fs * 1.15) / z}" style="font-weight:400">${n2(p.m)} m²</tspan>` : ""}</text>`
       } else if (p.tx || p.t === 1 || UI.tx === "todos" || hi) p._ = i
     })
     const af = vis.filter((p) => p._ !== undefined).sort((a, b) => (b.tx ? 1 : 0) - (a.tx ? 1 : 0) || b.m - a.m)
@@ -3529,10 +3612,9 @@
       ls.push(n2(p.m) + " m²" + (lp(p) !== nl ? " · " + noc(lp(p)) : ""))
       const w = Math.max(...ls.map((s) => s.length)) * 7.5 + 10,
         al = ls.length * 16 + 6,
-        X = p.x * z,
-        Y0 = p.y * z
+        [X, Y0] = gV(p.x * z, p.y * z)
       let c = null
-      if (p.tx) c = [X + p.tx[0] * z, Y0 + p.tx[1] * z]
+      if (p.tx) c = gV((p.x + p.tx[0]) * z, (p.y + p.tx[1]) * z)
       else {
         const [a, b] = medio(p),
           R = Math.min(a, b) * z
@@ -3558,14 +3640,17 @@
       }
       const r = [c[0] - w / 2, c[1] - al / 2, c[0] + w / 2, c[1] + al / 2]
       pu.push(r)
-      LB[p.k] = { x: c[0] / z, y: c[1] / z, al: al / z }
+      {
+        const w0 = iV(c[0] / z, c[1] / z)
+        LB[p.k] = { x: w0[0], y: w0[1], al: al / z }
+      }
       const q = [Math.max(r[0], Math.min(r[2], X)), Math.max(r[1], Math.min(r[3], Y0))],
         fuera = q[0] !== X || q[1] !== Y0
       if (fuera)
-        fu += `<path d="M${p.x} ${p.y}L${q[0] / z} ${q[1] / z}" style="stroke:var(--ink)" stroke-width="1.3" ${NV}/><circle cx="${p.x}" cy="${p.y}" r="${3 / z}" style="fill:var(--ink);stroke:var(--bg)" stroke-width="1" ${NV}/>`
+        fu += `<path d="M${X / z} ${Y0 / z}L${q[0] / z} ${q[1] / z}" style="stroke:var(--ink)" stroke-width="1.3" ${NV}/><circle cx="${X / z}" cy="${Y0 / z}" r="${3 / z}" style="fill:var(--ink);stroke:var(--bg)" stroke-width="1" ${NV}/>`
       h += `<g class="tl" data-tl="${p.k}"><rect x="${r[0] / z}" y="${r[1] / z}" width="${w / z}" height="${al / z}" rx="${5 / z}" style="fill:var(--bg);stroke:${colE(p.e)}" fill-opacity=".9" stroke-width="1.6" ${NV}/><text font-size="${13 / z}" style="fill:var(--ink)">${ls.map((s, j) => `<tspan x="${c[0] / z}" y="${(r[1] + 16 + j * 16) / z}" ${j === ls.length - 1 ? 'font-weight="400"' : ""}>${esc(s)}</tspan>`).join("")}</text></g>`
     }
-    return (lbH = fu + h)
+    return (lbH = rv ? `<g class="der" transform="rotate(${-rv})">${fu + h}</g>` : fu + h)
   }
   // ===== tabla de lo dispuesto
   const chip = (e) => `<i class="ch" style="background:${colE(e)}"></i>`,
@@ -4163,7 +4248,7 @@
           const v = new T.Vector3(p.x, alt(lp(p)) + dzP(p) + perfil(p).b / 2, p.y).project(cam3)
           return v.z < 1 && en([((v.x + 1) * W) / 2, ((1 - v.y) * A) / 2])
         }
-        return lp(p) === nl && [[p.x, p.y], ...cir3(p)].some((q) => en([q[0] * V.z + V.x + W / 2, q[1] * V.z + V.y + A / 2]))
+        return lp(p) === nl && [[p.x, p.y], ...cir3(p)].some((q) => en(pX(q[0], q[1])))
       })
     g.forEach((p) => ms.add(p.k))
     refMs()
@@ -4651,10 +4736,10 @@
       const co = /^#[0-9a-f]{6}$/i.test(g.c) ? g.c : "#777",
         p = g.sel && P.find((p) => p.k === g.sel),
         u = curW[g.id]
-      if (p) h.push(`<i class="qs" style="--c:${co};left:${W / 2 + V.x + p.x * V.z}px;top:${A / 2 + V.y + p.y * V.z}px">${esc(g.n)}</i>`)
+      if (p) h.push(`<i class="qs" style="--c:${co};left:${pX(p.x, p.y)[0]}px;top:${pX(p.x, p.y)[1]}px">${esc(g.n)}</i>`)
       if (u && u.alt === AL.a && Date.now() - u.t < 15000)
         h.push(
-          `<i class="qc" style="--c:${co};transform:translate(${W / 2 + V.x + u.x * V.z}px,${A / 2 + V.y + u.y * V.z}px)"><svg viewBox="0 0 16 16"><path d="M1 1l5 13 2-6 6-2z"/></svg><b>${esc(g.n)}${u.l === nl ? "" : ", " + esc(noc(u.l))}</b></i>`,
+          `<i class="qc" style="--c:${co};transform:translate(${pX(u.x, u.y).map((v) => v + "px")})"><svg viewBox="0 0 16 16"><path d="M1 1l5 13 2-6 6-2z"/></svg><b>${esc(g.n)}${u.l === nl ? "" : ", " + esc(noc(u.l))}</b></i>`,
         )
     }
     c.innerHTML = h.join("")
@@ -5693,8 +5778,7 @@
     }
   // lugar del nombre: acostado sobre el recorrido, en el tramo más recto; si no entra, al costado
   const enVista = (x, y, an) => {
-    const X = x * V.z + V.x + W / 2,
-      Y = y * V.z + V.y + A / 2
+    const [X, Y] = pX(x, y)
     return X > an / 2 + 6 && X < W - an / 2 - 6 && Y > 64 && Y < A - 64
   }
   function sitioL(q, an, sep, z, libre, ob) {
@@ -6420,8 +6504,7 @@
         y0 = Math.min(a[1], b[1]),
         y1 = Math.max(a[1], b[1]),
         en = (q) => {
-          const x = q[0] * V.z + V.x + W / 2,
-            y = q[1] * V.z + V.y + A / 2
+          const [x, y] = pX(q[0], q[1])
           return x >= x0 && x <= x1 && y >= y0 && y <= y1
         },
         n = ms.size
@@ -6530,7 +6613,7 @@
       marca()
       xs.forEach((x) => (X[x] = { s: "d", m }))
       cambio()
-      avisar(xs.length + " bloques se demuelen.")
+      avisar(xs.length + " bloques se demuelen." + (verD() ? "" : " Están ocultos: se prenden en Capas."))
     })
   }
   // ===== exportar. Coordenadas de los planos: 0,0 en la esquina noroeste de la línea municipal, en metros
@@ -6589,7 +6672,7 @@
     if (!s) pol("LIMITE_MANZANA", "#E20613", G.mz.slice(0, -1), { w: 2 })
     if (EO.ex && !(im && es === "C"))
       for (const b in EX.b) {
-        if ((SUELO.includes(b) && b !== "CAMPO") || !ok(b) || (EO.q === "n" && !enNivel(b, nl))) continue
+        if ((SUELO.includes(b) && b !== "CAMPO") || !ok(b) || (EO.q === "n" && !enNivel(b, nl)) || (est(b) === "d" && UI.dm === false && !s)) continue
         for (const r of mod(b).p)
           for (const g of r) {
             const q = g
@@ -7146,7 +7229,7 @@
       .map((x) => `<button data-eq="${x[0]}" class="${EO.q === x[0] ? "on" : ""}" aria-pressed="${EO.q === x[0]}" ${x[0] === "s" && !hs ? "disabled" : ""}>${x[1]}</button>`)
       .join(
         "",
-      )}</div><label class="sd">Incluir lo existente<input type="checkbox" role="switch" id="eE" ${EO.ex ? "checked" : ""}></label><label class="sd">Incluir ciudad y entorno (solo 2D)<input type="checkbox" role="switch" id="eU" ${EO.ur ? "checked" : ""}></label><p class="s">2D</p><div class="fe">${F("dxf", "DXF", "AutoCAD, Archicad")}${F("svg", "SVG", "Editable en vectores")}${F("png", "PNG", "Imagen")}</div><p class="s">3D</p><div class="fe">${F("ifc", "IFC", "Archicad, Revit")}${F("dx3", "DXF 3D", "AutoCAD, SketchUp")}${F("obj", "OBJ", "Render y modelado")}</div><p class="s" id="eM" aria-live="polite">DXF e IFC usan las coordenadas de tus planos, en metros. DXF, IFC y OBJ se bajan dentro de un .zip.</p>`
+      )}</div><label class="sd">Incluir lo existente${UI.dm === false && hayD() ? " (sin lo que se demuele)" : ""}<input type="checkbox" role="switch" id="eE" ${EO.ex ? "checked" : ""}></label><label class="sd">Incluir ciudad y entorno (solo 2D)<input type="checkbox" role="switch" id="eU" ${EO.ur ? "checked" : ""}></label><p class="s">2D</p><div class="fe">${F("dxf", "DXF", "AutoCAD, Archicad")}${F("svg", "SVG", "Editable en vectores")}${F("png", "PNG", "Imagen")}</div><p class="s">3D</p><div class="fe">${F("ifc", "IFC", "Archicad, Revit")}${F("dx3", "DXF 3D", "AutoCAD, SketchUp")}${F("obj", "OBJ", "Render y modelado")}</div><p class="s" id="eM" aria-live="polite">DXF e IFC usan las coordenadas de tus planos, en metros. DXF, IFC y OBJ se bajan dentro de un .zip.</p>`
     $("eX").onclick = () => d.close()
     d.querySelectorAll("[data-eq]").forEach(
       (b) =>
@@ -8411,7 +8494,7 @@
             )
           else add(y.p, y.n || SI[y.t].n, 0.5, 40)
         }
-    if (exiV()) for (const b in EX.b) if (!SUELO.includes(b) && enNivel(b, nl)) for (const x of mod(b).p) add(x[0], BI[b], 1, 40, 1)
+    if (exiV()) for (const b in EX.b) if (!SUELO.includes(b) && veB(b) && enNivel(b, nl)) for (const x of mod(b).p) add(x[0], BI[b], 1, 40, 1)
     if (CA.urb) for (const u of U) if (!s.has(u.k) && UR[u.t].g === "l") add(u.v, u.n || UR[u.t].n, 1.2, 70)
     return r
   }
@@ -9044,7 +9127,7 @@
       tapaC(rellena(ls), te ? "#b9bac2" : h, d.p ? { p: d.p } : { y: d.y }, P0)
       capL.push({ k, ls, s, T: "m", te })
     }
-    if (exiV() || CA.sd)
+    if (exiV() || verD() || CA.sd)
       for (const b in EX.b) {
         if (!veB(b) || SUELO.includes(b)) continue
         const q = b + K0
@@ -9197,7 +9280,7 @@
     }
     let g = ""
     for (const l of capL) {
-      if (mq && l.e === "d" && !CA.sd) continue
+      if (mq && l.e === "d" && !CA.sd && UI.dm !== true) continue
       const d = l.ls.map((q) => "M" + q.c.map(pt).join("L") + (q.z ? "Z" : "")).join(""),
         w = l.T === "e" ? 1.6 : 2.6
       g += `<path d="${d}" fill="${l.te ? "none" : l.T === "e" ? (l.e === "d" ? "url(#rd)" : "none") : mq ? "none" : "url(#rc)"}" fill-rule="evenodd" stroke="${l.s ? "#E20613" : l.e === "d" ? "#b00010" : ink}" stroke-width="${l.s ? 3.4 : w}" stroke-linejoin="round" opacity="${l.te ? 0.3 : 1}"/>`
@@ -9646,7 +9729,7 @@
           w = [-d[1] * k(6), d[0] * k(6)],
           b = [p[0] + d[0] * k(15), p[1] + d[1] * k(15)],
           x = [p[0] + tt[0] * s * k(on ? 24 : 15), p[1] + tt[1] * s * k(on ? 24 : 15)]
-        return `<path d="M${p}L${b}" style="stroke:${co}" stroke-width="2" ${NV}/><path d="M${b[0] + w[0]} ${b[1] + w[1]}L${b[0] - w[0]} ${b[1] - w[1]}L${q}Z" style="fill:${co}"/><circle cx="${x[0]}" cy="${x[1]}" r="${k(11)}" style="fill:var(--bg);stroke:${co}" stroke-width="1.8" ${NV}/><text transform="translate(${x[0]} ${x[1] + k(4.5)})" font-size="${k(13)}" style="fill:${co}">${esc(c.n)}</text>`
+        return `<path d="M${p}L${b}" style="stroke:${co}" stroke-width="2" ${NV}/><path d="M${b[0] + w[0]} ${b[1] + w[1]}L${b[0] - w[0]} ${b[1] - w[1]}L${q}Z" style="fill:${co}"/><circle cx="${x[0]}" cy="${x[1]}" r="${k(11)}" style="fill:var(--bg);stroke:${co}" stroke-width="1.8" ${NV}/><text transform="translate(${x[0]} ${x[1]})" y="${k(4.5)}" font-size="${k(13)}" style="fill:${co}">${esc(c.n)}</text>`
       }
     return `<path d="M${A}L${B}" fill="none" style="stroke:${co}" stroke-width="${on ? 2.6 : 1.8}" stroke-dasharray="16 4 3 4" ${NV}/>` + h(A, -1) + h(B, 1)
   }
@@ -9934,10 +10017,11 @@
       }
       if (i < n1) {
         if (m.isMesh) {
-          ver = !(est(d.x) === "d" && !CA.sd)
+          ver = est(d.x) !== "d" || CA.sd || UI.dm === true
           m.visible = ver
           const su = SUELO.includes(d.x)
           blanca(m, xb === d.x || ms.has(d.x), !su, cp)
+          if (est(d.x) === "d") m.material.color.set("#f08a90")
         } else {
           m.visible = ver
           M.color.set("#6d6f78")
@@ -9946,7 +10030,7 @@
         return
       }
       if (d.tapa) {
-        if (d.x && est(d.x) === "d" && !CA.sd) m.visible = false
+        if (d.x && est(d.x) === "d" && !CA.sd && UI.dm !== true) m.visible = false
         M.color.set(d.p && (d.p === sel || ms.has(d.p)) ? "#E20613" : "#3b3c43")
         return
       }
@@ -11125,7 +11209,7 @@
       return
     }
     b.hidden = false
-    let g = 0
+    let g = rv
     if (esc3) g = esPe() ? (-pe.a * 180) / PI : (ob.a * 180) / PI
     const p = solPos(SO.d, SO.h),
       v = SO.on && p.al > 0.5,
@@ -11394,6 +11478,7 @@
       sin = () => {
         oc_($("gE"), esc3)
         oc_($("gI").parentNode, !esc3)
+        oc_($("gV").parentNode, esc3)
         pon("gI", esc3 && maqB() ? "Maqueta" : "Rayos X")
       }
     new MutationObserver(sin).observe(bv, { subtree: true, attributes: true, attributeFilter: ["class", "hidden"] })
@@ -11819,7 +11904,7 @@
       return
     }
     const n = d.p.length
-    b.innerHTML = `<span>${n ? "Tocá el segundo punto." : d.lib ? "Tocá el primer punto de la línea." : d.ln === "al" ? "Tocá el borde o la guía donde alinear." : "Tocá un borde para poner la guía ahí, o cualquier otro lugar para trazarla con dos puntos."}</span>${n ? '<button id="dU">Sacar punto</button>' : d.ln === "al" ? `<button id="dL">${d.lib ? "Usar un borde" : "Trazar una línea"}</button>` : ""}<button id="dC">Cancelar</button>`
+    b.innerHTML = `<span>${n ? "Tocá el segundo punto." : d.lib ? "Tocá el primer punto de la línea." : d.ln === "vi" ? "Tocá la guía o el borde que querés ver derecho." : d.ln === "al" ? "Tocá el borde o la guía donde alinear." : "Tocá un borde para poner la guía ahí, o cualquier otro lugar para trazarla con dos puntos."}</span>${n ? '<button id="dU">Sacar punto</button>' : d.ln !== "gu" ? `<button id="dL">${d.lib ? "Usar un borde" : "Trazar una línea"}</button>` : ""}<button id="dC">Cancelar</button>`
     if ($("dU"))
       $("dU").onclick = () => {
         d.p.pop()
@@ -11871,12 +11956,12 @@
       T0 = 14 / V.z
     if (d.L) return
     let L = null
-    if (!d.p.length && !d.lib && (d.ln === "al" || !cercaP(m, T0 * 0.6))) {
+    if (!d.p.length && !d.lib && (d.ln !== "gu" || !cercaP(m, T0 * 0.6))) {
       const l = cercaL(m, T0)
       if (l) L = l.q.map((p) => [...p])
     }
     if (!L) {
-      if (d.ln === "al" && !d.lib && !d.p.length) return avisar("Ahí no hay un borde. Tocá más cerca de uno o elegí “Trazar una línea”.")
+      if (d.ln !== "gu" && !d.lib && !d.p.length) return avisar("Ahí no hay un borde. Tocá más cerca de uno o elegí “Trazar una línea”.")
       if (!d.p.length) {
         const t = cercaP(m, T0)
         d.p.push(t ? [...t.p] : [m[0], m[1]])
@@ -11887,6 +11972,10 @@
       const b = segP(d.p[0], m, T0)
       if (lar(pt2(d.p[0], b)) < 0.5) return
       L = [d.p[0], b]
+    }
+    if (d.ln === "vi") {
+      finDib()
+      return aliV(L[0], L[1])
     }
     if (d.ln === "gu") {
       marca()
@@ -12121,7 +12210,7 @@
     const f = $("ficha")
     f.hidden = false
     document.body.classList.add("fi", "fd")
-    f.innerHTML = `<div class="ti"><h2>Línea guía</h2><button id="fX" aria-label="Cerrar">×</button></div><p class="s">Arrastrala para moverla. Las piezas se pegan a ella con el imán.</p><div class="num"><label for="gAn">Ángulo (°)<input id="gAn" inputmode="decimal" value="${gr2(angG(g))}"></label><label for="gPa">Paralela a (m)<input id="gPa" inputmode="text" placeholder="5 o -5"></label></div><div class="fila"><button id="gPc">Copiar en paralelo</button></div><div class="fila pie"><button id="gBo">Borrar guía</button>${GL.length > 1 ? `<button id="gBt">Borrar las ${GL.length}</button>` : ""}</div>`
+    f.innerHTML = `<div class="ti"><h2>Línea guía</h2><button id="fX" aria-label="Cerrar">×</button></div><p class="s">Arrastrala para moverla. Las piezas se pegan a ella con el imán.</p><div class="num"><label for="gAn">Ángulo (°)<input id="gAn" inputmode="decimal" value="${gr2(angG(g))}"></label><label for="gPa">Paralela a (m)<input id="gPa" inputmode="text" placeholder="5 o -5"></label></div><div class="fila"><button id="gPc">Copiar en paralelo</button><button id="gVi">Alinear la vista</button></div><div class="fila pie"><button id="gBo">Borrar guía</button>${GL.length > 1 ? `<button id="gBt">Borrar las ${GL.length}</button>` : ""}</div>`
     $("fX").onclick = () => {
       gq = null
       ficha()
@@ -12152,6 +12241,7 @@
       avisar(`Guía paralela a ${n2(Math.abs(v))} m.`)
     }
     $("gPc").onclick = co
+    $("gVi").onclick = () => aliV(g.a, g.b)
     $("gPa").onkeydown = (e) => {
       if (e.key === "Enter") co()
     }
@@ -12178,6 +12268,80 @@
     avisar(UI.im ? "Imán prendido: las piezas se pegan a bordes, esquinas y guías." : "Imán apagado.")
   }
   $("bGu").onclick = () => empezar({ ln: "gu" })
+  // ===== orientación de la planta
+  let vueR = 0
+  function giraV(g) {
+    cancelAnimationFrame(vuelo)
+    cancelAnimationFrame(vueR)
+    const c = mun(W / 2, A / 2),
+      g0 = rv,
+      d = nA(g - g0),
+      t0 = performance.now(),
+      pon = (k) => {
+        ponRv(k === 1 ? g : g0 + d * k)
+        const q = gV(c[0], c[1])
+        V = { x: -q[0] * V.z, y: -q[1] * V.z, z: V.z }
+        pinta()
+      }
+    const fin = () => {
+      pon(1)
+      UI.rv = rv
+      guardaUI()
+    }
+    if (Math.abs(d) < 0.01 || matchMedia("(prefers-reduced-motion:reduce)").matches) return fin()
+    ;(function p(t) {
+      const q = Math.min(1, Math.max(0, (t - t0) / 350))
+      if (q === 1) return fin()
+      pon(q * q * (3 - 2 * q))
+      vueR = requestAnimationFrame(p)
+    })(t0)
+  }
+  // deja la línea horizontal o vertical: lo que pida menos giro
+  function aliV(a, b) {
+    const h = (Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / PI
+    let d = (((-h - rv) % 90) + 90) % 90
+    if (d > 45) d -= 90
+    giraV(rv + d)
+    avisar("Vista alineada. Las piezas no se movieron.")
+  }
+  const nomRv = () => (!rv ? "Como los planos" : Math.abs(nA(rv + G.cancha[4])) < 0.01 ? "Cancha derecha" : "Girada " + gr2(rv) + "°")
+  $("rCa").onclick = () => giraV(-G.cancha[4])
+  $("rLi").onclick = () => empezar({ ln: "vi" })
+  $("r90").onclick = () => giraV(rv + 90)
+  $("rPl").onclick = () => giraV(0)
+  // los textos sueltos quedan horizontales; los que van sobre una línea, nunca cabeza abajo
+  function endereza() {
+    if (!rv) return
+    for (const t of $("v").querySelectorAll("text")) {
+      if (t.closest(".der")) continue
+      const o = t.dataset.o !== undefined ? t.dataset.o : (t.dataset.o = t.getAttribute("transform") || ""),
+        an = +(/rotate\(([-\d.e]+)/.exec(o) || [0, 0])[1]
+      let x
+      if (!an) x = o ? `${o} rotate(${-rv})` : `rotate(${-rv} ${t.getAttribute("x") || 0} ${t.hasAttribute("x") ? t.getAttribute("y") || 0 : 0})`
+      else {
+        const e = nA(an + rv)
+        x = e > 90.5 || e < -90.5 ? `${o} rotate(180) translate(0 ${0.7 * parseFloat(t.getAttribute("font-size") || 0)})` : o
+      }
+      t.setAttribute("transform", x)
+    }
+  }
+  const pinV = pinta
+  pinta = function () {
+    pinV()
+    if (!esc3) endereza()
+    const b = $("gV").querySelector("b"),
+      n = nomRv()
+    if (b.textContent !== n) b.textContent = n
+    $("avS").hidden = !CA.sd
+  }
+  $("avS").querySelector("button").onclick = () => {
+    solo(false)
+    if (!$("capas").hidden) capas()
+    if (pest === "X") auxiliar()
+    pinta()
+    if (esc3) arma3()
+  }
+  if (typeof UI.rv === "number") ponRv(UI.rv)
   pintaL()
 
   // ===== comparar dos alternativas: misma cámara, una de cada lado de la línea. Solo se mira
@@ -13045,8 +13209,9 @@
       Object.assign(ob, { x: c[0], z: c[1], y: (Math.min(...l) + Math.max(...l)) / 2, d: Math.max(190, Math.hypot(an, al) * 2.4) })
       return dib3()
     }
-    const k = Math.min(5, W / (an + 40), A / (al + 40)) * 0.85
-    V = { x: -c[0] * k, y: -c[1] * k, z: k }
+    const k = Math.min(5, enc2(an + 40, al + 40, 0)) * 0.85,
+      cg = gV(c[0], c[1])
+    V = { x: -cg[0] * k, y: -cg[1] * k, z: k }
     pinta()
   }
   // ubicar un paso: se toca una masa, un símbolo o un lugar vacío
