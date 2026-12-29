@@ -2218,6 +2218,7 @@
       ["exi", "Lo existente"],
       ["dm", "Lo que se demuele"],
       ["sd", "Ver solo lo que se demuele"],
+      ...(esc3 && !enC() ? [["n3", "Planos de nivel"]] : []),
       ["lim", "Límites municipales"],
       ["sim", "Símbolos"],
       ["urb", "Manchas y flujos urbanos"],
@@ -2227,7 +2228,7 @@
     ]
     $("capas").innerHTML =
       `<b style="margin-top:0">Textos de los espacios</b><select id="c_tx" aria-label="Textos de los espacios">${TXO(UI.tx)}</select>` +
-      sw.map((x) => `<label for="c_${x[0]}">${x[1]}<input type="checkbox" role="switch" id="c_${x[0]}" ${(x[0] === "dm" ? CA.sd || verD() : CA[clv(x[0])]) ? "checked" : ""}></label>`).join("") +
+      sw.map((x) => `<label for="c_${x[0]}">${x[1]}<input type="checkbox" role="switch" id="c_${x[0]}" ${(x[0] === "dm" ? CA.sd || verD() : x[0] === "n3" ? UI.n3 !== false : CA[clv(x[0])]) ? "checked" : ""}></label>`).join("") +
       `<label for="c_os" style="border-top:1px solid var(--line);margin-top:6px;padding-top:4px">Modo oscuro<input type="checkbox" role="switch" id="c_os" ${osc() ? "checked" : ""}></label><b>Espacio público y privado</b><select id="c_q" aria-label="Situación"><option value="0">No mostrar</option>${Q.filter(
         (q) => modo === "ed" || q.p.length,
       )
@@ -2237,6 +2238,11 @@
         )}</select><button id="c_so" class="fso"><b>Sol y sombras</b><span>${SO.on ? fecT(SO.d) + ", " + horT(SO.h) : "apagado"}</span></button><p class="s" style="margin:10px 0 0;font-size:13px">Calles: © colaboradores de OpenStreetMap. La laguna es orientativa.</p>`
     for (const x of sw)
       $("c_" + x[0]).onchange = (e) => {
+        if (x[0] === "n3") {
+          UI.n3 = e.target.checked
+          guardaUI()
+          return arma3()
+        }
         if (x[0] === "sd" || x[0] === "dm") {
           x[0] === "sd" ? solo(e.target.checked) : ponD(e.target.checked)
           if (CA.sd && !hayD()) avisar("Todavía no marcaste nada para demoler.")
@@ -3276,6 +3282,11 @@
       const y = alt(l),
         on = l === nl
       if ((enC() && zEx) || !trz(l)) continue
+      // planos de nivel apagados: queda solo el límite sobre el terreno
+      if (zEx && UI.n3 === false) {
+        if (!l && CA.lim) linea(G.mz, y, K3("#6d7390", "#8d93a8"), 0.55)
+        continue
+      }
       const f = new T.Shape(mz.map((p) => new T.Vector2(p[0], p[1]))),
         g = new T.ShapeGeometry(f)
       g.rotateX(PI / 2)
@@ -8748,6 +8759,10 @@
   }
   // ===== alturas
   let zEx = 0.1
+  // guías y regla en corte: gC lo que se está trazando, gD la guía que se arrastra, pegC el punto al que se pegó
+  let gC = null,
+    gD = null,
+    pegC = null
   const dzP = (q) => q.dz || 0,
     sg = (v) => (v > 0 ? "+" : v < 0 ? "−" : "±") + n2(Math.abs(v)),
     altE = (e) => (e.T === "p" ? alt(lp(e.q)) : alt(e.q.a)) + dzP(e.q)
@@ -9169,7 +9184,7 @@
       return d < 1e-4 ? null : (b * w.dot(r.ray.direction) - w.dot(D)) / d
     }
   function tocaGz(e) {
-    if (!gz || e.button) return null
+    if (!gz || e.button || (gC && enC())) return null
     gz.updateMatrixWorld(true)
     const h = rayo(e).intersectObjects(gz.children.filter((m) => m.userData.g))
     if (!h.length) return null
@@ -9219,6 +9234,7 @@
       tx = u ? gr2(angV(l[0])) + "°" : gr2(nA(-(g.I.u || 0))) + "°"
       if (guia) tx += ", alineado con " + guia.n
     } else if (k === "mp" && enC()) tx = mueveC(e)
+    else if (enC() && vm === "2" && (k === "mz" || (k[0] === "m" && Math.abs(g.D.x * cx.r[0] + g.D.z * cx.r[1]) > 0.9999))) tx = mueveC(e, k === "mz" ? "y" : "x")
     else if (k === "mp") {
       const m = enPl(r, g.O.y)
       if (!m || !g.p0) return
@@ -9268,8 +9284,20 @@
             v.a = e(v.a)
             p.vs = { ...p.vs, a: e(p.vs.a) }
           } else v.a = Math.round(Math.max(1, Math.min(60, (Math.atan(Math.max(0.02, f.s + d) / f.L) * 180) / PI)) * 100) / 100
+          let gu = ""
+          if (enC() && v.t !== "r" && !p.vs && imOn(e)) {
+            const c = Math.abs(f.x * cx.r[0] + f.y * cx.r[1])
+            for (const q of visGC()) {
+              const [a, b] = ptsGC(q),
+                h = c > 0.2 && Math.abs(b[0] - a[0]) > 1e-6 ? (Math.atan(Math.abs((b[1] - a[1]) / (b[0] - a[0])) / c) * 180) / PI : 0
+              if (h >= 1 && h <= 60 && Math.abs(h - v.a) < 0.6) {
+                v.a = r4(h)
+                gu = ", paralela a la guía"
+              }
+            }
+          }
           p.v = v
-          tx = `Alto ${n2(perfil(p).b)} m, tope a ${sg(r2(cota(lp(p)) + dzP(p) + perfil(p).b))}`
+          tx = `Alto ${n2(perfil(p).b)} m, tope a ${sg(r2(cota(lp(p)) + dzP(p) + perfil(p).b))}${gu}`
         } else {
           let rr = ""
           if (p.f === "s") {
@@ -9821,7 +9849,7 @@
     return [aCU(cx, p.x, p.z)[0], p.y]
   }
   // mover libre en el plano del corte, con imán a niveles y a lo que está cerca
-  function mueveC(e) {
+  function mueveC(e, eje) {
     const g = gd,
       m = enPV(rayo(e), g.O)
     g.q0 = g.q0 || enPV(rayo({ clientX: g.x0, clientY: g.y0 }), g.O)
@@ -9833,10 +9861,32 @@
       l.forEach((q, i) => repon(q.q, g.s[i]))
       const b = extC(),
         k = new Set(g.l),
-        o = [...P, ...Y].filter((q) => !k.has(q.k)).map((q) => cajaC(ent(q.k)))
-      g.im = { b, h: [...Array.from({ length: N[1] - N[0] + 1 }, (_, i) => cota(N[0] + i)), ...o.flatMap((q) => [q[2], q[3], q[4]]), ...g.c], u: o.flatMap((q) => [q[0], q[1]]) }
+        o = [...P, ...Y].filter((q) => !k.has(q.k)).map((q) => cajaC(ent(q.k))),
+        un = (a, n) => {
+          const v = new Map()
+          for (const p of a) v.set(p[0].toFixed(2) + p[1].toFixed(2), p)
+          return [...v.values()].slice(0, n)
+        }
+      g.im = {
+        b,
+        h: [...Array.from({ length: N[1] - N[0] + 1 }, (_, i) => cota(N[0] + i)), ...o.flatMap((q) => [q[2], q[3], q[4]]), ...g.c],
+        u: o.flatMap((q) => [q[0], q[1]]),
+        M: un(
+          capL.filter((c) => k.has(c.k)).flatMap((c) => c.ls.flatMap((q) => q.c)),
+          80,
+        ),
+        T: vertC(k),
+        G: visGC().map((q) => {
+          const [a, c] = ptsGC(q),
+            v = pt2(a, c),
+            L = lar(v) || 1
+          return { a, w: [v[0] / L, v[1] / L], n: [-v[1] / L, v[0] / L] }
+        }),
+      }
+      if (!g.im.M.length) g.im.M = [[b[0], b[4]], [b[1], b[4]], [b[0], b[3]], [b[1], b[3]]]
     }
     const to = vm === "2" ? 8 / oc.z : 0.4,
+      I = g.im,
       im = (a, L, d) => {
         let s = null
         for (const v of a)
@@ -9846,25 +9896,86 @@
           }
         return s === null ? null : d + s
       },
-      b = g.im.b,
-      iy = im([b[4], b[3], b[2]], g.im.h, y),
-      ix = im([b[0], b[1]], g.im.u, x)
-    const pa_ = oc.z > 400 ? 200 : oc.z > 90 ? 100 : 20
-    y = iy === null ? Math.round(y * pa_) / pa_ : iy
-    x = ix === null ? x : ix
-    if (e.shiftKey) {
-      if (Math.abs(x) > Math.abs(y)) y = 0
-      else x = 0
+      b = I.b
+    if (!eje && e.shiftKey) eje = Math.abs(x) > Math.abs(y) ? "x" : "y"
+    if (eje === "x") y = 0
+    if (eje === "y") x = 0
+    let nx = 0,
+      ny = 0,
+      nota = ""
+    pegC = null
+    if (imOn(e)) {
+      // primero las guías: una fija la línea, dos fijan el punto
+      const lin = (dir) => {
+        let r = null
+        for (const q of I.G)
+          for (const v of I.M) {
+            const s = (q.a[0] - v[0] - x) * q.n[0] + (q.a[1] - v[1] - y) * q.n[1],
+              c = dir ? pun(q.n, dir) : 1
+            if (Math.abs(c) < 0.15) continue
+            const k = s / c
+            if (Math.abs(k) < to && (!r || Math.abs(k) < Math.abs(r.k))) r = { k, d: dir || q.n, q, v }
+          }
+        return r
+      }
+      const g1 = lin(eje === "x" ? [1, 0] : eje === "y" ? [0, 1] : null)
+      if (g1) {
+        x += g1.d[0] * g1.k
+        y += g1.d[1] * g1.k
+        nota = ", en la guía"
+        if (eje) nx = ny = 1
+        else {
+          const g2 = lin(g1.q.w)
+          if (g2) {
+            x += g2.d[0] * g2.k
+            y += g2.d[1] * g2.k
+            nota = ", en el cruce de dos guías"
+            nx = ny = 1
+          } else if (Math.abs(g1.q.w[1]) < 1e-4) ny = 1
+          else if (Math.abs(g1.q.w[0]) < 1e-4) nx = 1
+          else nx = ny = 1
+        }
+        pegC = [g1.v[0] + x, g1.v[1] + y]
+      } else if (!eje) {
+        let r = null
+        for (const v of I.M)
+          for (const t of I.T) {
+            const a = t.p[0] - v[0] - x,
+              c = t.p[1] - v[1] - y,
+              k = Math.hypot(a, c)
+            if (k < to && (!r || k < r.k)) r = { k, a, c, t }
+          }
+        if (r) {
+          x += r.a
+          y += r.c
+          nx = ny = 1
+          pegC = r.t.p
+          nota = ", en la esquina de " + r.t.n
+        }
+      }
+      if (!ny && eje !== "x") {
+        const v = im([b[4], b[3], b[2]], I.h, y)
+        if (v !== null) {
+          y = v
+          ny = 1
+        }
+      }
+      if (!nx && eje !== "y") {
+        const v = im([b[0], b[1]], I.u, x)
+        if (v !== null) x = v
+      }
     }
+    const pa_ = oc.z > 400 ? 200 : oc.z > 90 ? 100 : 20
+    if (!ny) y = Math.round(y * pa_) / pa_
     l.forEach((q, i) => {
       repon(q.q, g.s[i])
       mueveE(q, cx.r[0] * x, cx.r[1] * x)
-      const v = r2(dzP(q.q) + y)
+      const v = r4(dzP(q.q) + y)
       if (v) q.q.dz = v
       else delete q.q.dz
     })
     if (g.gp) gpv = [g.gp[0] + cx.r[0] * x, g.gp[1] + cx.r[1] * x]
-    return `${b[4] - b[2] > 0.001 ? "Arranque" : "Base"} a ${sg(r2(b[4] + y))}, ${n2(Math.abs(x))} m al costado`
+    return `${b[4] - b[2] > 0.001 ? "Arranque" : "Base"} a ${sg(r2(b[4] + y))}, ${n2(Math.abs(x))} m al costado${nota}`
   }
   // si la base queda justo en la cota de otro nivel, la pieza pasa a ese nivel
   function pasaN(g) {
@@ -9908,11 +10019,16 @@
         di = 0
         c0 = null
         if (q.size > 1 || e.button) return
-        if (modo === "ed" && vm === "2" && !e.shiftKey) {
+        if (modo === "ed" && vm === "2" && !e.shiftKey && !gC) {
           const h = chocaC(rayo(e), tocables())[0],
             k = h && (h.object.userData.p || h.object.userData.y),
             n = k && ent(k)
           if (n && !fijoE(n) && !esCa(n)) c0 = { k, x: e.clientX, y: e.clientY, e: { clientX: e.clientX, clientY: e.clientY, pointerId: e.pointerId } }
+          // la pieza va primero, salvo que la guía ya esté elegida
+          const n1 = cercaGC(lo(e)),
+            n0 = n1 && (!c0 || n1.k === gq) ? n1 : null
+          if (n0) c0 = null
+          if (n0) gD = { g: n0, s: JSON.stringify(n0), m: mC(lo(e)), ft: foto() }
         }
       },
       true,
@@ -9920,6 +10036,11 @@
     D3.addEventListener(
       "pointermove",
       (e) => {
+        if (enC() && gC) {
+          gC.c = mC(lo(e))
+          gC.ev = { altKey: e.altKey }
+          if (!q.has(e.pointerId)) return dib3()
+        }
         if (!enC() || !q.has(e.pointerId)) return
         if (gd) return
         co(e)
@@ -9937,6 +10058,10 @@
           return dib3()
         }
         mv0 += Math.hypot(b[0] - a[0], b[1] - a[1])
+        if (gD) {
+          if (mv0 >= 5) mueveGC(mC(b), e)
+          return
+        }
         if (c0) {
           if (mv0 < 6) return
           if (!ms.has(c0.k) && sel !== c0.k && si !== c0.k) {
@@ -9971,7 +10096,8 @@
       q.delete(e.pointerId)
       di = 0
       c0 = null
-      if (!q.size && mv0 < 6 && e.type === "pointerup") toca3(e)
+      if (gD) return sueltaGC()
+      if (!q.size && mv0 < 6 && e.type === "pointerup") gC ? puntoGC(mC(lo(e))) : toca3(e)
     }
     D3.addEventListener("pointerup", fi, true)
     D3.addEventListener("pointercancel", fi, true)
@@ -10363,6 +10489,7 @@
       if (!(await preguntar(`¿Borrar el corte ${c.n}?`, "Las masas no cambian. Lo podés deshacer."))) return
       marca()
       CT = CT.filter((x) => x !== c)
+      GL = GL.filter((x) => x.c !== c.k || x.t)
       cq = null
       if (cv === c.k) dos()
       if (ccv === c.k) ccv = null
@@ -12106,7 +12233,7 @@
             BI[b],
           )
     if (gu && CA.gui)
-      GL.forEach((g, i) => {
+      GL.filter((g) => !g.c).forEach((g, i) => {
         if (!s.has(g.k)) o.B.push({ q: [g.a, g.b], n: "la guía", inf: 1 })
       })
     for (const b of o.B) {
@@ -12658,9 +12785,9 @@
       ed = modo === "ed"
     g.innerHTML =
       ve && ed
-        ? GL.map((q) => `<path d="${lineaG(q)}" style="stroke:${q.k === gq ? "var(--red)" : "#0b7fc2"}" stroke-width="${q.k === gq ? 2.4 : 1.4}" stroke-dasharray="10 5" fill="none" ${NV}/>`).join("")
+        ? GL.filter((q) => !q.c).map((q) => `<path d="${lineaG(q)}" style="stroke:${q.k === gq ? "var(--red)" : "#0b7fc2"}" stroke-width="${q.k === gq ? 2.4 : 1.4}" stroke-dasharray="10 5" fill="none" ${NV}/>`).join("")
         : ""
-    h0.innerHTML = ve && ed ? GL.map((q) => `<path data-gl="${q.k}" d="${lineaG(q)}" stroke="transparent" stroke-width="15" fill="none" style="cursor:move" ${NV}/>`).join("") : ""
+    h0.innerHTML = ve && ed ? GL.filter((q) => !q.c).map((q) => `<path data-gl="${q.k}" d="${lineaG(q)}" stroke="transparent" stroke-width="15" fill="none" style="cursor:move" ${NV}/>`).join("") : ""
     let h = ""
     if (!ini && !gd && !gA) pegM = null
     if (pegM && !esc3) {
@@ -12810,6 +12937,7 @@
   const ficL = ficha
   ficha = function () {
     const g = gq != null && GL.find((x) => x.k === gq)
+    if (g && g.c && enC() && !(sel || si || pa || xb || ms.size) && modo === "ed") return fichaGC(g)
     if (!g || sel || si || pa || xb || ms.size || cq != null || modo !== "ed") {
       gq = null
       ficL()
@@ -12829,7 +12957,7 @@
       dC = Math.abs(d0) > 0.004 && Math.abs(d0) < 1 ? d0 : 0
     f.hidden = false
     document.body.classList.add("fi", "fd")
-    f.innerHTML = `<div class="ti"><h2>Línea guía</h2><button id="fX" aria-label="Cerrar">×</button></div><p class="s">Arrastrala para moverla. Las piezas se pegan a ella con el imán.</p>${dC ? `<p class="s">Está torcida ${gr2(Math.abs(dC))}° respecto de la cancha.</p><div class="fila"><button id="gRe">Dejarla a escuadra con la cancha</button></div>` : ""}<div class="num"><label for="gAn">Ángulo (°)<input id="gAn" inputmode="decimal" value="${gr2(((((angG(g) - rv) % 180) + 180.004) % 180) - 0.004 || 0)}"></label><label for="gPa">Paralela a (m)<input id="gPa" inputmode="text" placeholder="5 o -5"></label></div><div class="fila"><button id="gPc">Copiar en paralelo</button><button id="gVi">Alinear la vista</button></div><div class="fila pie"><button id="gBo">Borrar guía</button>${GL.length > 1 ? `<button id="gBt">Borrar las ${GL.length}</button>` : ""}</div>`
+    f.innerHTML = `<div class="ti"><h2>Línea guía</h2><button id="fX" aria-label="Cerrar">×</button></div><p class="s">Arrastrala para moverla. Las piezas se pegan a ella con el imán.</p>${dC ? `<p class="s">Está torcida ${gr2(Math.abs(dC))}° respecto de la cancha.</p><div class="fila"><button id="gRe">Dejarla a escuadra con la cancha</button></div>` : ""}<div class="num"><label for="gAn">Ángulo (°)<input id="gAn" inputmode="decimal" value="${gr2(((((angG(g) - rv) % 180) + 180.004) % 180) - 0.004 || 0)}"></label><label for="gPa">Paralela a (m)<input id="gPa" inputmode="text" placeholder="5 o -5"></label></div><div class="fila"><button id="gPc">Copiar en paralelo</button><button id="gVi">Alinear la vista</button></div><div class="fila pie"><button id="gBo">Borrar guía</button>${GL.filter((x) => !x.c).length > 1 ? `<button id="gBt">Borrar las ${GL.filter((x) => !x.c).length}</button>` : ""}</div>`
     $("fX").onclick = () => {
       gq = null
       ficha()
@@ -12882,9 +13010,9 @@
     }
     if ($("gBt"))
       $("gBt").onclick = async () => {
-        if (!(await preguntar("¿Borrar todas las guías?", "Las piezas no se mueven. Lo podés deshacer."))) return
+        if (!(await preguntar("¿Borrar todas las guías de la planta?", "Las piezas no se mueven. Lo podés deshacer."))) return
         marca()
-        GL = []
+        GL = GL.filter((x) => x.c)
         gq = null
         cambio()
       }
@@ -12895,9 +13023,420 @@
     pintaL()
     avisar(UI.im ? "Imán prendido: las piezas se pegan a bordes, esquinas y guías." : "Imán apagado.")
   }
-  $("bGu").onclick = () => empezar({ ln: "gu" })
+  $("bGu").onclick = () => (cv != null ? iniGC({}) : empezar({ ln: "gu" }))
+  // ===== guías y regla en cortes y fachadas. Coordenadas del dibujo: u a lo largo del corte, h la altura
+  const mC = (p) => [oc.x + (p[0] - W / 2) / oc.z, oc.y - (p[1] - A / 2) / oc.z],
+    visGC = () => (enC() && cx && CA.gui && !maqA() ? GL.filter((g) => g.c && (g.t || g.c === cv)) : []),
+    ptsGC = (g) =>
+      g.t
+        ? [
+            [0, g.a[2]],
+            [Math.max(1, cx.L), g.a[2]],
+          ]
+        : [g.a, g.b].map((p) => [aCU(cx, p[0], p[1])[0], p[2]]),
+    ponGC = (g, a, b) => {
+      if (g.t) g.a[2] = g.b[2] = a[1]
+      else {
+        g.a = [...deCU(cx, a[0]), a[1]]
+        g.b = [...deCU(cx, b[0]), b[1]]
+      }
+    },
+    nomCL = (c) => (typeof c.k === "string" ? BI[c.k] : pz(c.k) ? E[pz(c.k).e].n : ((y) => (y ? y.n || SI[y.t].n : "el dibujo"))(Y.find((y) => y.k === c.k)))
+  function vertC(sin = new Set()) {
+    const v = new Map()
+    for (const c of capL) {
+      if (sin.has(c.k) || c.te) continue
+      const n = nomCL(c)
+      for (const q of c.ls) if (q.c.length < 60) for (const p of q.c) v.set(p[0].toFixed(2) + p[1].toFixed(2), { p, n })
+    }
+    return [...v.values()].slice(0, 1500)
+  }
+  function bordeC(m, T0) {
+    let b = null
+    const mi = (a, c, n) => {
+      const v = pt2(a, c),
+        L = lar(v)
+      if (L < 0.05) return
+      const u = [v[0] / L, v[1] / L],
+        x = pt2(a, m),
+        k = pun(x, u),
+        s = Math.abs(x[0] * -u[1] + x[1] * u[0])
+      const w = s - Math.min(0.45 * T0, L * 0.08 * T0)
+      if (s < T0 && k > -T0 && k < L + T0 && (!b || w < b.w)) b = { s, w, q: [a, c], u, L, n, p: [a[0] + u[0] * k, a[1] + u[1] * k] }
+    }
+    for (const c of capL) {
+      if (c.te) continue
+      const n = nomCL(c)
+      for (const q of c.ls) for (let i = 0; i < q.c.length - (q.z ? 0 : 1); i++) mi(q.c[i], q.c[(i + 1) % q.c.length], n)
+    }
+    return b
+  }
+  const vertCM = (m, T0) => {
+    let b = null
+    for (const t of vertC()) {
+      const d = lar(pt2(t.p, m))
+      if (d < T0 && (!b || d < b.d)) b = { ...t, d }
+    }
+    return b
+  }
+  // punto afinado: esquina, pie de la perpendicular, borde, nivel u horizontal y vertical
+  function afinaC(m) {
+    const T0 = 10 / oc.z,
+      a = gC.p[gC.p.length - 1]
+    if (!imOn(gC.ev)) return { p: m }
+    const t = vertCM(m, T0)
+    if (t) return { p: t.p, tx: "Esquina de " + t.n }
+    const e = bordeC(m, T0)
+    if (a && e) {
+      const k = pun(pt2(e.q[0], a), e.u),
+        f = [e.q[0][0] + e.u[0] * k, e.q[0][1] + e.u[1] * k]
+      if (k > 0 && k < e.L && lar(pt2(f, m)) < T0 * 1.4 && lar(pt2(f, a)) > 0.02) return { p: f, tx: "Perpendicular a " + e.n }
+    }
+    if (a) {
+      const dx = m[0] - a[0],
+        dy = m[1] - a[1]
+      if (Math.abs(dy) < T0 && Math.abs(dx) > T0) {
+        const c = e && Math.abs(e.u[1]) > 0.05 && [e.q[0][0] + (e.u[0] * (a[1] - e.q[0][1])) / e.u[1], a[1]]
+        return c && lar(pt2(c, m)) < T0 * 1.5 ? { p: c, tx: "Horizontal, hasta " + e.n } : { p: [m[0], a[1]], tx: "Horizontal" }
+      }
+      if (Math.abs(dx) < T0 && Math.abs(dy) > T0) {
+        const c = e && Math.abs(e.u[0]) > 0.05 && [a[0], e.q[0][1] + (e.u[1] * (a[0] - e.q[0][0])) / e.u[0]]
+        if (c && lar(pt2(c, m)) < T0 * 1.5) return { p: c, tx: "Vertical, hasta " + e.n }
+        for (let l = N[0]; l <= N[1]; l++) if (Math.abs(cota(l) - m[1]) < T0) return { p: [a[0], cota(l)], tx: "Vertical, hasta " + nom(l) }
+        return { p: [a[0], m[1]], tx: "Vertical" }
+      }
+    }
+    if (e) return { p: e.p, tx: "Sobre " + e.n }
+    for (let l = N[0]; l <= N[1]; l++) if (Math.abs(cota(l) - m[1]) < T0) return { p: [m[0], cota(l)], tx: nom(l) }
+    return { p: m }
+  }
+  function iniGC(o) {
+    if (vm !== "2") {
+      vm = "2"
+      panelC()
+      arma3()
+    }
+    if (!$("capas").hidden) $("vX").click()
+    elegir(null)
+    arma3()
+    gC = { p: [], ...o }
+    document.body.classList.add("dib")
+    barraGC()
+    dib3()
+  }
+  function finGC() {
+    if (!gC) return
+    gC = null
+    document.body.classList.remove("dib")
+    $("dib").hidden = true
+    $("gz").hidden = true
+    dib3()
+  }
+  function barraGC() {
+    const b = $("dib"),
+      n = gC.p.length
+    b.hidden = false
+    b.innerHTML = gC.me
+      ? `<span id="meT">${n ? "Tocá el segundo punto." : "Tocá el primer punto. Se pega a esquinas, bordes y niveles."}</span>${n ? '<button id="dO">Medir otra</button>' : ""}<button id="dC" class="pri">Listo</button>`
+      : `<span>${n ? "Tocá el segundo punto." : "Tocá un borde para poner la guía ahí, o cualquier otro lugar para trazarla con dos puntos."}</span>${n ? "" : '<button id="dH">Horizontal</button><button id="dVe">Vertical</button>'}<button id="dC">Cancelar</button>`
+    $("dC").onclick = finGC
+    if ($("dO"))
+      $("dO").onclick = () => {
+        gC.p = []
+        gC.fin = 0
+        barraGC()
+        dib3()
+      }
+    // sin puntería: entra por el centro de la pantalla y después se ajusta en la ficha
+    const di = (h) => nuevaGC([oc.x, h ? Math.round(oc.y * 100) / 100 : oc.y], h ? [oc.x + 10, Math.round(oc.y * 100) / 100] : [oc.x, oc.y + 10])
+    if ($("dH")) $("dH").onclick = () => di(1)
+    if ($("dVe")) $("dVe").onclick = () => di(0)
+  }
+  function nuevaGC(a, b) {
+    marca()
+    const g = { k: seq++, c: cv, a: [], b: [] }
+    ponGC(g, a, b)
+    GL.push(g)
+    CA.gui = true
+    finGC()
+    cambio()
+    gq = g.k
+    ficha()
+    dib3()
+    avisar("Guía agregada en " + nomC(corC(cv)).split(",")[0] + ".")
+  }
+  function puntoGC(m) {
+    if (gC.me) {
+      if (gC.fin) {
+        if (performance.now() - gC.tf < 600) return
+        gC.p = []
+        gC.fin = 0
+      }
+      const q = afinaC(m).p,
+        a = gC.p[gC.p.length - 1]
+      if (a && lar(pt2(a, q)) < 3 / oc.z) {
+        gC.fin = gC.p.length > 1 ? 1 : 0
+        gC.tf = performance.now()
+      } else gC.p.push([...q])
+      barraGC()
+      return dib3()
+    }
+    if (!gC.p.length) {
+      const T0 = 10 / oc.z,
+        e = !vertCM(m, T0 * 0.6) && bordeC(m, T0)
+      if (e) return nuevaGC(e.q[0], e.q[1])
+      gC.p.push([...afinaC(m).p])
+      barraGC()
+      return dib3()
+    }
+    const q = afinaC(m).p
+    if (lar(pt2(gC.p[0], q)) < 0.05) return
+    nuevaGC(gC.p[0], q)
+  }
+  function cercaGC(p) {
+    if (modo !== "ed") return null
+    let b = null
+    const m = mC(p)
+    for (const g of visGC()) {
+      const [a, c] = ptsGC(g),
+        v = pt2(a, c),
+        L = lar(v) || 1,
+        s = (Math.abs((m[0] - a[0]) * v[1] - (m[1] - a[1]) * v[0]) / L) * oc.z
+      if (s < 7 && (!b || s < b.s)) b = { s, g }
+    }
+    return b && b.g
+  }
+  function mueveGC(m, e) {
+    const d = gD,
+      g = d.g
+    Object.assign(g, JSON.parse(d.s))
+    const [a, b] = ptsGC(g),
+      v = pt2(a, b),
+      L = lar(v) || 1,
+      n = [-v[1] / L, v[0] / L],
+      T0 = 8 / oc.z
+    let t = pun(pt2(d.m, m), n)
+    pegC = null
+    if (imOn(e)) {
+      let r = null
+      const pr = (p) => {
+        const k = pun(pt2(a, p), n) - t
+        if (Math.abs(k) < T0 && (!r || Math.abs(k) < Math.abs(r.k))) r = { k, p }
+      }
+      for (const x of (d.T = d.T || vertC())) if (lar(pt2(x.p, m)) * oc.z < 260) pr(x.p)
+      if (Math.abs(v[1]) < 1e-6) for (let l = N[0]; l <= N[1]; l++) pr([m[0], cota(l)])
+      if (r) {
+        t += r.k
+        pegC = r.p
+      } else if (Math.abs(v[1]) < 1e-6) t = Math.round((a[1] + n[1] * t) * 100) / 100 / n[1] - a[1] / n[1]
+    }
+    const mu = (p) => [p[0] + n[0] * t, p[1] + n[1] * t]
+    ponGC(g, mu(a), mu(b))
+    d.mv = 1
+    gq = g.k
+    dib3()
+  }
+  function sueltaGC() {
+    const d = gD
+    gD = pegC = null
+    if (d.mv) {
+      marca(d.ft)
+      cambio()
+    }
+    elegir(null)
+    gq = d.g.k
+    ficha()
+    dib3()
+  }
+  function fichaGC(g) {
+    const f = $("ficha"),
+      [a, b] = ptsGC(g),
+      v = pt2(a, b),
+      ho = Math.abs(v[1]) < 1e-4 * lar(v),
+      an = ((((Math.atan2(v[1], v[0]) * 180) / PI + 180.004) % 180) - 0.004) || 0,
+      ot = GL.filter((x) => x.c === cv && !x.t)
+    f.hidden = false
+    document.body.classList.add("fi", "fd")
+    f.innerHTML = `<div class="ti"><h2>Línea guía</h2><button id="fX" aria-label="Cerrar">×</button></div><p class="s">${g.t ? "En todos los cortes y fachadas" : esc(nomC(corC(cv)))}. Arrastrala para moverla. Las piezas se pegan a ella con el imán.</p><div class="num">${ho ? `<label for="gHh">Altura (m)<input id="gHh" inputmode="text" value="${n3(a[1])}"></label>` : ""}${g.t ? "" : `<label for="gAn">Ángulo (°)<input id="gAn" inputmode="decimal" value="${gr2(an)}"></label>`}<label for="gPa">Paralela a (m)<input id="gPa" inputmode="text" placeholder="5 o -5"></label></div><div class="fila"><button id="gPc">Copiar en paralelo</button></div>${ho ? `<label class="sd" for="gTo">Ver en todos los cortes y fachadas<input type="checkbox" role="switch" id="gTo" ${g.t ? "checked" : ""}></label>` : ""}<div class="fila pie"><button id="gBo">Borrar guía</button>${ot.length > 1 ? `<button id="gBt">Borrar las ${ot.length} de este corte</button>` : ""}</div>`
+    const nu = (id, h) => {
+      const x = $(id)
+      if (!x) return
+      x.onfocus = () => x.select()
+      x.onkeydown = (e) => {
+        if (e.key === "Enter") id === "gPa" ? $("gPc").click() : x.blur()
+      }
+      if (h)
+        x.onchange = () => {
+          const v = num(x.value.replace("−", "-").replace("+", "").replace("°", ""))
+          if (!isFinite(v)) return ficha()
+          marca()
+          h(v)
+          cambio()
+          dib3()
+        }
+    }
+    $("fX").onclick = () => {
+      gq = null
+      ficha()
+      dib3()
+    }
+    nu("gHh", (v) => ponGC(g, [a[0], v], [b[0], v]))
+    nu("gAn", (v) => {
+      const c = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2],
+        r = rad(v),
+        L = Math.max(5, lar(pt2(a, b)) / 2)
+      ponGC(g, [c[0] - Math.cos(r) * L, c[1] - Math.sin(r) * L], [c[0] + Math.cos(r) * L, c[1] + Math.sin(r) * L])
+    })
+    nu("gPa")
+    $("gPc").onclick = () => {
+      const k = num($("gPa").value.replace("−", "-"))
+      if (!isFinite(k) || !k) return $("gPa").focus()
+      marca()
+      const L = lar(v),
+        n = v[0] < 0 || (Math.abs(v[0]) < 1e-9 && v[1] > 0) ? [v[1] / L, -v[0] / L] : [-v[1] / L, v[0] / L],
+        q = { ...JSON.parse(JSON.stringify(g)), k: seq++ }
+      ponGC(q, [a[0] + n[0] * k, a[1] + n[1] * k], [b[0] + n[0] * k, b[1] + n[1] * k])
+      GL.push(q)
+      gq = q.k
+      cambio()
+      dib3()
+      avisar(`Guía paralela a ${n2(Math.abs(k))} m.`)
+    }
+    if ($("gTo"))
+      $("gTo").onchange = (e) => {
+        marca()
+        if (e.target.checked) g.t = 1
+        else {
+          delete g.t
+          g.c = cv
+          ponGC(g, a, b)
+        }
+        cambio()
+        dib3()
+      }
+    $("gBo").onclick = () => {
+      marca()
+      GL = GL.filter((x) => x !== g)
+      gq = null
+      cambio()
+      dib3()
+      avisar("Guía borrada. Lo podés deshacer.")
+    }
+    if ($("gBt"))
+      $("gBt").onclick = async () => {
+        if (!(await preguntar("¿Borrar las guías de este corte?", "Las piezas no se mueven. Lo podés deshacer."))) return
+        marca()
+        GL = GL.filter((x) => !ot.includes(x))
+        gq = null
+        cambio()
+        dib3()
+      }
+  }
+  // dibujo encima del corte
+  const capGC = capaC
+  capaC = function () {
+    capGC()
+    if (!enC() || !cx) return
+    const f = (v) => v.toFixed(1),
+      cu = (p) => `<rect x="${f(p[0] - 6)}" y="${f(p[1] - 6)}" width="12" height="12" fill="none" stroke="#0b7fc2" stroke-width="2.6"/>`,
+      li = (a, b, co, w, da) => {
+        const p = pxC(...a),
+          q = pxC(...b),
+          v = pt2(p, q),
+          L = lar(v) || 1,
+          u = [v[0] / L, v[1] / L],
+          k = pun(pt2(p, [W / 2, A / 2]), u),
+          R = W + A
+        return `<path d="M${f(p[0] + u[0] * (k - R))} ${f(p[1] + u[1] * (k - R))}L${f(p[0] + u[0] * (k + R))} ${f(p[1] + u[1] * (k + R))}" fill="none" stroke="${co}" stroke-width="${w}" ${da ? `stroke-dasharray="${da}"` : ""}/>`
+      }
+    let h = ""
+    for (const g of visGC()) {
+      const [a, b] = ptsGC(g),
+        on = g.k === gq,
+        co = on ? "#E20613" : "#0b7fc2"
+      h += li(a, b, co, on ? 2.4 : 1.4, "10 5")
+      if (Math.abs(b[1] - a[1]) < 1e-6) {
+        const y = pxC(0, a[1])[1]
+        if (y > 0 && y < A) h += `<text x="12" y="${f(y - 5)}" text-anchor="start" fill="${co}">${sg(r2(a[1]))}</text>`
+      }
+    }
+    if (pegC && (gd || gD)) h += cu(pxC(...pegC))
+    if (gC) {
+      const s = gC.c && !gC.fin ? afinaC(gC.c) : null
+      if (gC.me) {
+        const q = gC.p.map((p) => [...p])
+        if (s && q.length && lar(pt2(q[q.length - 1], s.p)) > 2 / oc.z) q.push(s.p)
+        const x = q.map((p) => pxC(...p))
+        if (x.length > 1) h += `<path d="${cam(x)}" fill="none" stroke="var(--bg)" stroke-width="5"/><path d="${cam(x)}" fill="none" stroke="#0b7fc2" stroke-width="2.4"/>`
+        let tt = 0
+        for (let i = 1; i < q.length; i++) {
+          const L = lar(pt2(q[i - 1], q[i]))
+          tt += L
+          if (L * oc.z > 34) h += `<text x="${f((x[i - 1][0] + x[i][0]) / 2)}" y="${f((x[i - 1][1] + x[i][1]) / 2 - 8)}" text-anchor="middle" class="me" fill="${K3("#ffffff", "#141418")}">${n2(L)} m</text>`
+        }
+        h += gC.p.map((p) => ((c) => `<circle cx="${f(c[0])}" cy="${f(c[1])}" r="4.5" fill="#0b7fc2" stroke="#fff" stroke-width="1.6"/>`)(pxC(...p))).join("")
+        if (q.length > 1 && $("meT")) {
+          const v = pt2(q[q.length - 2], q[q.length - 1])
+          $("meT").innerHTML = `<b>${n2(lar(v))} m</b> <small>horizontal ${n2(Math.abs(v[0]))} · altura ${n2(Math.abs(v[1]))} · ${gr2((Math.atan2(v[1], Math.abs(v[0])) * 180) / PI)}°</small>${q.length > 2 ? `<br><small>Total ${n2(tt)} m</small>` : ""}`
+        }
+      } else if (gC.p.length) {
+        if (s && lar(pt2(gC.p[0], s.p)) > 0.02) h += li(gC.p[0], s.p, "#E20613", 1.6, "8 5")
+        h += cu(pxC(...gC.p[0]))
+      } else if (gC.c) {
+        const T0 = 10 / oc.z,
+          e = !vertCM(gC.c, T0 * 0.6) && bordeC(gC.c, T0)
+        if (e) {
+          h += li(e.q[0], e.q[1], "#E20613", 1.4, "8 5")
+          const p = pxC(...e.q[0]),
+            q = pxC(...e.q[1])
+          h += `<path d="M${f(p[0])} ${f(p[1])}L${f(q[0])} ${f(q[1])}" stroke="#E20613" stroke-width="5"/>`
+        }
+      }
+      if (s && (gC.me || gC.p.length || s.tx)) h += cu(pxC(...s.p))
+      const z = $("gz")
+      z.hidden = !(s && s.tx)
+      if (s && s.tx) {
+        z.textContent = s.tx
+        z.style.left = "50%"
+        z.style.top = "76px"
+      }
+    }
+    if (h) $("cs").insertAdjacentHTML("beforeend", h)
+  }
+  const cieGC = cierraC
+  cierraC = function () {
+    finGC()
+    if (cv != null && gq != null && (GL.find((x) => x.k === gq) || {}).c) gq = null
+    cieGC()
+  }
+  const abrGC = abreC
+  abreC = function (k, m) {
+    finGC()
+    if (k !== cv) gq = null
+    return abrGC(k, m)
+  }
+  // al soltar la selección con Escape, las flechas del corte también se van
+  addEventListener("keydown", (e) => {
+    if (e.key === "Escape") setTimeout(() => enC() && gz && gz.children.length && !sel && !si && !ms.size && arma3(), 0)
+  })
+  addEventListener(
+    "keydown",
+    (e) => {
+      if (!gC || document.querySelector("dialog[open]")) return
+      if (e.key === "Escape") {
+        e.stopImmediatePropagation()
+        finGC()
+      }
+      if (e.key === "Enter" && gC.me && gC.p.length > 1 && !e.target.closest("button")) {
+        gC.fin = 1
+        gC.tf = 0
+        dib3()
+      }
+    },
+    true,
+  )
   // ===== regla, como la de Archicad: punto a punto, con tramo, X, Y, ángulo, total y área
-  $("bMe").onclick = () => empezar({ me: 1 })
+  $("bMe").onclick = () => (cv != null ? iniGC({ me: 1 }) : empezar({ me: 1 }))
   function puntoR(m) {
     const T0 = 12 / V.z,
       a = dib.p[dib.p.length - 1]
@@ -12976,7 +13515,7 @@
   }
   $("svg").addEventListener("pointermove", (e) => dib && dib.me && (dib.ev = { altKey: e.altKey }), true)
   addEventListener("keydown", (e) => {
-    if (e.key.toLowerCase() !== "m" || e.ctrlKey || e.metaKey || e.altKey || dib || esc3 || modo !== "ed" || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || document.querySelector("dialog[open]")) return
+    if (e.key.toLowerCase() !== "m" || e.ctrlKey || e.metaKey || e.altKey || dib || gC || (esc3 && cv == null) || modo !== "ed" || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName) || document.querySelector("dialog[open]")) return
     $("bMe").click()
   })
   const pinMe = pinta
