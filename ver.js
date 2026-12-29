@@ -19,7 +19,7 @@
     // quien está ingresado también lee lo interno: acá se muestra solo lo público
     ents = ents.filter((e) => e.publicado)
     pz = pz.filter((p) => p.publicado)
-    url = await CAU.links(pz.filter((p) => p.tipo === "archivo").map((p) => p.destino), 21600)
+    url = await Promise.race([CAU.links(pz.filter((p) => p.tipo === "archivo").map((p) => p.destino), 21600), new Promise((_, n) => setTimeout(n, 9000))])
   } catch (e) {
     try {
       const c = await (await fetch("copia/publico.json", { cache: "no-cache" })).json()
