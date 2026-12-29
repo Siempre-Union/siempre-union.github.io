@@ -1,0 +1,18 @@
+name: Copia de lo publicado
+on:
+  schedule: [{ cron: "17 8 * * *" }]
+  workflow_dispatch:
+permissions: { contents: write }
+jobs:
+  copia:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node herramientas/copia.mjs
+      - run: |
+          git config user.name "Portal CAU"
+          git config user.email "actions@users.noreply.github.com"
+          git add copia
+          git diff --cached --quiet || (git commit -m "Copia de lo publicado" && git push)
