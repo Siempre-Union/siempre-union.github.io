@@ -676,9 +676,11 @@
       ver(-10 + o[0], 2 + o[1], z)
     },
   }
+  // tope de acercamiento, en píxeles por metro: a 800, un centímetro mide 8 píxeles
+  const ZMX = 800
   function zoom(f, cx = W / 2, cy = A / 2) {
     cancelAnimationFrame(vuelo)
-    const z = Math.max(0.05, Math.min(40, V.z * f)),
+    const z = Math.max(0.05, Math.min(ZMX, V.z * f)),
       q = z / V.z
     V.x = cx - W / 2 - (cx - W / 2 - V.x) * q
     V.y = cy - A / 2 - (cy - A / 2 - V.y) * q
@@ -3169,7 +3171,7 @@
       if (enC()) return zoomC(1 / f)
       if (esPe()) return camina(f < 1 ? 4 : -4, 0)
       esK = null
-      ob.d = Math.max(40, Math.min(1600, ob.d * f))
+      ob.d = Math.max(6, Math.min(1600, ob.d * f))
       dib3()
     }
   const alt = (l) => cota(l) + l * +$("rs").value
@@ -3300,7 +3302,7 @@
       const s = p.k === sel || ms.has(p.k)
       masa(
         p,
-        alt(l) + dzP(p) + (p.e === CANCHA && !l ? 0.9 : zEx),
+        alt(l) + dzP(p) + (p.e === CANCHA && !l ? 0.9 : cA() ? 0 : zEx),
         p.e === CANCHA ? K3("#c9cbd6", "#8f95a6") : col3(p.e),
         s ? 0.86 : (on ? 0.62 : 0.4) * (hi ? (enHi(p) ? 1.4 : 0.22) : 1),
         { p: p.k },
@@ -3386,7 +3388,7 @@
       if (q.size === 2) {
         const [m, n] = [...q.values()],
           d = Math.hypot(m[0] - n[0], m[1] - n[1])
-        if (di) ob.d = Math.max(40, Math.min(1600, (ob.d * di) / d))
+        if (di) ob.d = Math.max(6, Math.min(1600, (ob.d * di) / d))
         di = d
         pan(x / 2, y / 2)
       } else if (e.shiftKey || e.buttons === 2) pan(x, y)
@@ -9081,7 +9083,7 @@
       a = u ? angE(e) : 0,
       v = u && e.T === "p" ? pvL(e.q) : [0, 0]
     gz = new T.Group()
-    gz.position.set(P0[0], h + 0.1, P0[1])
+    gz.position.set(P0[0], h + (cA() ? 0 : 0.1), P0[1])
     gz.rotation.y = -rad(a)
     gz.userData = { h, a }
     const mt = (c, o = 1) => new T.MeshBasicMaterial({ color: c, depthTest: false, depthWrite: false, transparent: true, opacity: o }),
@@ -9687,7 +9689,7 @@
     capaC()
   }
   const zoomC = (f, x = W / 2, y = A / 2) => {
-    const z = Math.max(0.6, Math.min(90, oc.z * f)),
+    const z = Math.max(0.6, Math.min(ZMX, oc.z * f)),
       u = oc.x + (x - W / 2) / oc.z,
       h = oc.y - (y - A / 2) / oc.z
     oc.x = u - (x - W / 2) / z
@@ -9847,7 +9849,8 @@
       b = g.im.b,
       iy = im([b[4], b[3], b[2]], g.im.h, y),
       ix = im([b[0], b[1]], g.im.u, x)
-    y = iy === null ? Math.round(y * 20) / 20 : iy
+    const pa_ = oc.z > 400 ? 200 : oc.z > 90 ? 100 : 20
+    y = iy === null ? Math.round(y * pa_) / pa_ : iy
     x = ix === null ? x : ix
     if (e.shiftKey) {
       if (Math.abs(x) > Math.abs(y)) y = 0
@@ -12397,8 +12400,12 @@
   const lineaG = (g) => {
       const v = pt2(g.a, g.b),
         L = lar(v) || 1,
-        u = [(v[0] / L) * 6000, (v[1] / L) * 6000]
-      return `M${g.a[0] - u[0]} ${g.a[1] - u[1]}L${g.a[0] + u[0]} ${g.a[1] + u[1]}`
+        w = [v[0] / L, v[1] / L],
+        c = mun(W / 2, A / 2),
+        k = V.z > 2 ? pun(pt2(g.a, c), w) : 0,
+        R = V.z > 2 ? (W + A) / V.z : 6000,
+        o = [g.a[0] + w[0] * k, g.a[1] + w[1] * k]
+      return `M${o[0] - w[0] * R} ${o[1] - w[1] * R}L${o[0] + w[0] * R} ${o[1] + w[1] * R}`
     },
     angG = (g) => {
       const v = pt2(g.a, g.b)
