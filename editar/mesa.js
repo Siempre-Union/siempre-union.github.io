@@ -12698,7 +12698,37 @@
     return k === "calle" ? "la línea municipal" : !g ? "el punto marcado" : g.y ? g.y.n || SI[g.y.t].n : E[g.p.e].n
   }
   // estado de cada paso de un recorrido
+  // lo medido vale hasta que cambie algo de la alternativa o de los esquemas
+  let mmR = { s: "", g: null, m: new Map() }
   function mideR(r) {
+    const s = JSON.stringify([P, Y, RC, N, H, AB])
+    if (mmR.s !== s || mmR.g !== grR()) mmR = { s, g: grR(), m: new Map() }
+    if (!mmR.m.has(r)) mmR.m.set(r, mide1(r))
+    return mmR.m.get(r)
+  }
+  const MAL = ["no", "falta", "corte", "viejo"]
+  // dónde se une este recorrido con los demás, y si esa unión está resuelta
+  function unionR(m) {
+    const id = new Set(m.ps.map((s) => s.id)),
+      o = []
+    for (const r of recR()) {
+      if (r === m.r) continue
+      const q = mideR(r)
+      m.ns.forEach((x, i) => {
+        if (!x.n || x.n.t === "calle") return
+        const j = q.ns.findIndex((y) => y.id === x.id)
+        if (j < 0) return
+        const en = j && !id.has(q.ps[j - 1].id) ? q.ps[j - 1] : null,
+          sa = j < q.ps.length && !id.has(q.ps[j].id) ? q.ps[j] : null,
+          fi = j === q.ns.length - 1
+        if (!en && !sa && !fi) return
+        const p = [en, sa].filter((s) => s && MAL.includes(s.r))
+        o.push({ i, r, t: en && sa ? "Se cruza con" : en ? "Acá llega" : sa ? "Acá se separa" : "Acá termina", mal: p.length, p, ot: !p.length && q.mal })
+      })
+    }
+    return o
+  }
+  function mide1(r) {
     const g = grR(),
       ns = r.d.p.map((k) => ({ id: g.ali(k), n: g.N.get(g.ali(k)) })),
       ps = []
@@ -12723,7 +12753,14 @@
     const c = (k) => ps.filter((s) => k.includes(s.r)).length
     return { r, ns, ps, si: c(["si", "igual"]), prop: c(["prop"]), den: c(["den"]), mal: c(["no", "falta", "corte", "viejo"]), corte: c(["corte"]) }
   }
-  const resR = (m) =>
+  const uniT = (n) => (n === 1 ? "1 unión sin terminar" : n + " uniones sin terminar"),
+    malU = (m) => unionR(m).filter((u) => u.mal).length
+  const resR = (m) => {
+    const u = malU(m),
+      t = resR1(m)
+    return u ? `${t}. Tiene ${uniT(u)}` : t
+  }
+  const resR1 = (m) =>
     m.mal
       ? `${m.corte ? "Se cortó. " : ""}${m.mal === 1 ? "Falta resolver 1 paso" : `Faltan resolver ${m.mal} pasos`} de ${m.ps.length}`
       : m.prop
@@ -12766,14 +12803,18 @@
       const M = l.map(mideR),
         gru = new Map()
       for (const m of M) (gru.get(m.r.d.q) || gru.set(m.r.d.q, []).get(m.r.d.q)).push(m)
-      b.innerHTML = `<div class="ent"><h3>Recorridos en ${esc(act().n)}</h3><p class="s">${l.length ? "Vienen de los esquemas. Elegí uno para verlo en el plano y resolver sus pasos." : "Todavía no hay recorridos. En los esquemas, hacé doble clic en un espacio para guardar cómo se llega."}</p>${[...gru]
-        .map(([q, g]) => `<h3>${esc(RQ.per(q).n)}</h3><div class="rR">${g.map((m) => `<button data-rr="${esc(m.r.id)}"><i style="background:${RQ.per(q).c}"></i><span><b>${esc(m.r.d.n)}</b><small class="${m.mal ? "mal" : ""}">${esc(resR(m))}</small></span></button>`).join("")}</div>`)
+      b.innerHTML = `<div class="ent"><h3>Recorridos en ${esc(act().n)}</h3><p class="s">${l.length ? "Vienen de los esquemas. Elegí uno para verlo en el plano y resolver sus pasos." : "Todavía no hay recorridos. En los esquemas, hacé doble clic en un espacio para guardar cómo se llega."}</p>${(() => {
+        const n = M.filter((m) => m.mal || malU(m)).length
+        return l.length ? `<p class="s" style="margin-top:6px"><b style="color:${n ? "var(--link)" : "inherit"}">${n ? (n === 1 ? "1 recorrido inconcluso" : n + " recorridos inconclusos") : "Ningún recorrido inconcluso"}</b> de ${l.length}.</p>` : ""
+      })()}${[...gru]
+        .map(([q, g]) => `<h3>${esc(RQ.per(q).n)}</h3><div class="rR">${g.map((m) => `<button data-rr="${esc(m.r.id)}"><i style="background:${RQ.per(q).c}"></i><span><b>${esc(m.r.d.n)}</b><small class="${m.mal || malU(m) ? "mal" : ""}">${esc(resR(m))}</small></span></button>`).join("")}</div>`)
         .join("")}<p style="margin-top:14px"><a href="diagramas.html" style="color:var(--link)">Ir a los esquemas</a></p></div>`
       b.querySelectorAll("[data-rr]").forEach((x) => (x.onclick = () => eligeR(x.dataset.rr)))
       return
     }
     const r = l.find((r) => r.id === rs),
       m = mideR(r),
+      un = unionR(m),
       li = []
     m.ns.forEach((x, i) => {
       if (i) {
@@ -12786,7 +12827,7 @@
       const g = sugR(m, i),
         ub = x.a ? (x.a.u ? "Adentro de " + E[x.a.u].n + ", " + [...new Set(x.a.l.map((k) => nom(geR(k).a).toLowerCase()))].join(" y ") : x.n.t === "calle" && !x.a.a ? "Desde la línea municipal" : [...new Set(x.a.l.map(nyR))].join("; ")) : "Sin ubicar"
       li.push(
-        `<div class="nR${x.a ? "" : " mal"}"><b>${esc(x.n.n)}</b><small>${esc(ub)}</small>${g ? `<p>¿Es ${esc(nyR(g))}? <button data-us="${esc(x.id)}|${g}">Sí, usarla</button></p>` : ""}<div class="fila"><button data-ub="${esc(x.id)}">${x.a && x.a.a ? "Cambiar" : "Ubicar en el plano"}</button>${x.a && x.a.a ? `<button data-so="${esc(x.id)}">Quitar</button>` : ""}${!x.a && x.n.u && x.n.f ? `<button data-tr="${esc(abierto(x.n.u.id) ? x.n.f : x.n.u.id)}">Traer de la mesa auxiliar</button>` : ""}</div></div>`,
+        `<div class="nR${x.a ? "" : " mal"}"><b>${esc(x.n.n)}</b><small>${esc(ub)}</small>${g ? `<p>¿Es ${esc(nyR(g))}? <button data-us="${esc(x.id)}|${g}">Sí, usarla</button></p>` : ""}<div class="fila"><button data-ub="${esc(x.id)}">${x.a && x.a.a ? "Cambiar" : "Ubicar en el plano"}</button>${x.a && x.a.a ? `<button data-so="${esc(x.id)}">Quitar</button>` : ""}${!x.a && x.n.u && x.n.f ? `<button data-tr="${esc(abierto(x.n.u.id) ? x.n.f : x.n.u.id)}">Traer de la mesa auxiliar</button>` : ""}</div>${un.filter((u) => u.i === i).map((u) => `<button class="uR${u.mal ? " mal" : ""}" data-un="${esc(u.r.id)}"><i style="background:${RQ.per(u.r.d.q).c}"></i><span>${u.t} “${esc(u.r.d.n)}”${u.mal ? `<small>Inconcluso: ${esc(porR(u.p[0]).replace(/^./, (c) => c.toLowerCase()))}</small>` : u.ot ? "<small>Está inconcluso en otro tramo</small>" : ""}</span></button>`).join("")}</div>`,
       )
     })
     b.innerHTML = `<div class="ent"><div class="fila"><button id="rV">‹ Todos</button><button id="rA">Acercar</button>${m.prop > 1 ? `<button id="rC" class="pri">Confirmar los ${m.prop} que conectan</button>` : ""}</div><h3>${esc(r.d.n)}</h3><p class="s">${esc(RQ.per(r.d.q).n)}. ${esc(resR(m))}.</p><div class="lR" style="--rc:${RQ.per(r.d.q).c}">${li.join("")}</div></div>`
@@ -12805,6 +12846,7 @@
     oye("qu", (k) => pon(() => delete RC["s" + k]))
     oye("so", (k) => pon(() => delete RC["n" + k]))
     oye("us", (k) => pon(() => (RC["n" + k.split("|")[0]] = [k.split("|")[1]])))
+    oye("un", (k) => eligeR(k))
     oye("ub", (k) => ubicaR(k))
     oye("tr", (e) => {
       $("tP").click()
@@ -12919,7 +12961,10 @@
   const activoR = () => {
     if (!RQ || pest !== "R" || !rs || modo !== "ed") return null
     const r = fR.find((r) => r.id === rs)
-    return r ? { c: RQ.per(r.d.q).c, t: lineaR(mideR(r)) } : null
+    if (!r) return null
+    const m = mideR(r)
+    // los que se unen con este, más tenues
+    return { c: RQ.per(r.d.q).c, t: lineaR(m), o: [...new Set(unionR(m).map((u) => u.r))].map((r) => ({ c: RQ.per(r.d.q).c, t: lineaR(mideR(r)) })) }
   }
   function pintaR() {
     let g = $("rutR")
@@ -12936,6 +12981,8 @@
       { t, c } = dR
     let h = "",
       halo = ""
+    for (const o of dR.o)
+      for (let i = 1; i < o.t.length; i++) halo += `<path d="M${o.t[i - 1].x} ${o.t[i - 1].y}L${o.t[i].x} ${o.t[i].y}" fill="none" stroke="${o.c}" stroke-opacity=".45" stroke-width="3" ${o.t[i].no ? 'stroke-dasharray="2 8"' : ""} stroke-linecap="round" ${NV}/>`
     for (let i = 1; i < t.length; i++) {
       const a = t[i - 1],
         b = t[i],
@@ -12960,6 +13007,7 @@
     if (!d || d.t.length < 2 || cA()) return
     const n0 = gr.children.length,
       col = d.c
+    for (const o of d.o) for (let i = 1; i < o.t.length; i++) if (!o.t[i].no) tubo([o.t[i - 1], o.t[i]].map((p) => [p.x, p.y, altR(p.l)]), 0.4, o.c, 0.45, {})
     for (let i = 1; i < d.t.length; i++) {
       const a = d.t[i - 1],
         b = d.t[i],

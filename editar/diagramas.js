@@ -250,8 +250,8 @@
       c.h = Math.max(...ys) - c.y0
     }
     // las cajas se acomodan en columnas: se prueban lugares hasta que las flechas crucen menos recuadros ajenos
-    const SX = 110,
-      SY = 84,
+    const SX = 130,
+      SY = 124,
       ubic = (cols) => {
         const L = new Map(),
           R = []
@@ -364,7 +364,18 @@
       // si falta alguna suelta, va al lado de su grupo
       sin.forEach((n) => {
         let p = L.get(n.k)
-        if (!todas) {
+        const me = (l) => (l.length ? [l.reduce((a, o) => a + o.x, 0) / l.length, l.reduce((a, o) => a + o.y, 0) / l.length] : null),
+          // si es de un recuadro, se acomoda respecto de sus vecinos del mismo recuadro
+          vec = (l) => l.filter((o) => o.x != null && (n.u == null || o.u === n.u))
+        let an = me(vec(F.filter((f) => f.b === n.k).map((f) => N.get(f.a)))),
+          de = me(vec(F.filter((f) => f.a === n.k).map((f) => N.get(f.b))))
+        if (n.u != null && !an && de) an = [de[0] - 260, de[1]]
+        if (n.u != null && an && !de) de = [an[0] + 260, an[1]]
+        if (!todas && an && de) {
+          // entre lo que llega y lo que sigue, corrido si ya hay algo ahí
+          p = [(an[0] + de[0]) / 2, (an[1] + de[1]) / 2]
+          for (let i = 0; i < 12 && [...N.values()].some((o) => o !== n && o.x != null && Math.abs(o.x - p[0]) < (o.w + n.w) / 2 + 6 && p[1] - n.ar < o.y + o.ab + 6 && p[1] + n.ab > o.y - o.ar - 6); i++) p[1] -= 26
+        } else if (!todas) {
           const h = [...N.values()].filter((o) => o.x != null && (n.u == null ? true : o.u === n.u))
           if (h.length) p = n.u == null ? [Math.min(...h.map((o) => o.x)) - 60, Math.max(...h.map((o) => o.y)) + 120] : [h[h.length - 1].x + 20, Math.max(...h.map((o) => o.y + o.ab)) + 40]
         }
@@ -385,7 +396,7 @@
   }
 
   // ---------- dibujo
-  const CSS = `text{font-family:Poppins,system-ui,sans-serif;text-anchor:middle;pointer-events:none}.caja{fill:var(--piso);stroke:var(--line)}.tc{text-anchor:start;font-size:14px;font-weight:600;fill:var(--mut);pointer-events:auto;cursor:move}.b{fill:var(--ink);stroke:var(--ink);stroke-width:1.6}.ci .b{fill:var(--bg);stroke-dasharray:6 4}.n{font-size:12.5px;font-weight:600;fill:var(--ink)}.m{font-size:12px;fill:var(--mut)}.ha text{paint-order:stroke;stroke:var(--piso);stroke-width:5;stroke-linejoin:round}.den .n,.den .m{fill:var(--bg)}.ci .n{fill:var(--ink)}.ci .m{fill:var(--mut)}.pa{fill:var(--bg);stroke:var(--mut);stroke-width:1.5}.ca{fill:var(--calle)}.ct{fill:#fff;font-size:13px;font-weight:600}.fl{fill:none;stroke:var(--fle);stroke-width:1.7}.sug{stroke-dasharray:3 5}.pu{fill:var(--fle)}.lm{stroke:var(--ink);stroke-width:1.6;stroke-dasharray:14 5 2 5}.lt{font-size:12px;fill:var(--mut)}.toca{stroke:transparent;stroke-width:18;fill:none;cursor:pointer}.apaga{opacity:.18}.ruta .fl{stroke:var(--rt,var(--red));stroke-width:3;stroke-dasharray:none}.ruta .pu{fill:var(--rt,var(--red))}.g{cursor:move}.sel .b,.sel .pa,.sel .ca{stroke:var(--red);stroke-width:4;stroke-dasharray:none}.fsel .fl{stroke:var(--red);stroke-width:3}.fsel .pu{fill:var(--red)}.asa{fill:var(--red);cursor:crosshair}.as{fill:none;stroke:#fff;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}.nueva{stroke:var(--red);stroke-width:2.5;fill:none;pointer-events:none}`
+  const CSS = `text{font-family:Poppins,system-ui,sans-serif;text-anchor:middle;pointer-events:none}.caja{fill:var(--piso);stroke:var(--line);cursor:move}[data-c]:hover .caja{stroke:var(--mut)}.tc{text-anchor:start;font-size:14px;font-weight:600;fill:var(--mut);pointer-events:auto;cursor:move}.b{fill:var(--ink);stroke:var(--ink);stroke-width:1.6}.ci .b{fill:var(--bg);stroke-dasharray:6 4}.n{font-size:12.5px;font-weight:600;fill:var(--ink)}.m{font-size:12px;fill:var(--mut)}.ha text{paint-order:stroke;stroke:var(--piso);stroke-width:5;stroke-linejoin:round}.den .n,.den .m{fill:var(--bg)}.ci .n{fill:var(--ink)}.ci .m{fill:var(--mut)}.pa{fill:var(--bg);stroke:var(--mut);stroke-width:1.5}.ca{fill:var(--calle)}.ct{fill:#fff;font-size:13px;font-weight:600}.fl{fill:none;stroke:var(--fle);stroke-width:1.7}.sug{stroke-dasharray:3 5}.pu{fill:var(--fle)}.lm{stroke:var(--ink);stroke-width:1.6;stroke-dasharray:14 5 2 5}.lt{font-size:12px;fill:var(--mut)}.toca{stroke:transparent;stroke-width:18;fill:none;cursor:pointer}.apaga{opacity:.18}.ruta .fl{stroke:var(--rt,var(--red));stroke-width:3;stroke-dasharray:none}.ruta .pu{fill:var(--rt,var(--red))}.g{cursor:move}.sel .b,.sel .pa,.sel .ca{stroke:var(--red);stroke-width:4;stroke-dasharray:none}.fsel .fl{stroke:var(--red);stroke-width:3}.fsel .pu{fill:var(--red)}.asa{fill:var(--red);cursor:crosshair}.as{fill:none;stroke:#fff;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}.nueva{stroke:var(--red);stroke-width:2.5;fill:none;pointer-events:none}`
   const VAR = "--fle:light-dark(#55575f,#b9bbc6);--calle:light-dark(#6b6c78,#5a5c68)"
   const borde = (n, dx, dy, ex = 0) => {
     const d = Math.hypot(dx, dy) || 1
@@ -543,6 +554,22 @@
     botR = (l) => `<div class="rl">${l.map((r) => `<button data-rr="${esc(r.id)}"><i style="background:${REC.per(r.d.q).c}"></i><span>${esc(r.d.n)}${REC.rotos(G(), r.d.p) ? ' <small style="color:var(--link)">hay que revisarlo</small>' : ""}</span></button>`).join("")}</div>`,
     PEROP = (q) => REC.PER.map((p) => `<option value="${p.k}" ${p.k === q ? "selected" : ""}>${esc(p.n)}</option>`).join(""),
     TIOP = (t) => ["paso", "espera", "filtro", "rampa", "nucleo", "circ"].map((k) => `<option value="${k}" ${k === t ? "selected" : ""}>${REC.TIPOS[k]}</option>`).join("")
+  // otros recorridos que usan alguno de los mismos espacios
+  const relac = (id, p) => {
+    const g = G(),
+      m = new Set(p.map(g.ali).filter((k) => g.N.has(k) && g.N.get(k).t !== "calle"))
+    return recs()
+      .filter((r) => r.id !== id)
+      .map((r) => [r, r.d.p.map(g.ali).filter((k) => m.has(k))])
+      .filter((x) => x[1].length)
+  }
+  const relH = (id, p) => {
+    const g = G(),
+      l = relac(id, p)
+    return l.length
+      ? `<h3>Se relaciona con</h3><div class="rl">${l.map(([r, c]) => `<button data-rr="${esc(r.id)}"><i style="background:${REC.per(r.d.q).c}"></i><span>${esc(r.d.n)}<br><small style="color:var(--mut)">${c.length > 1 ? `Comparten ${c.length} espacios, de ${esc(g.N.get(c[0]).n.toLowerCase())} a ${esc(g.N.get(c[c.length - 1]).n.toLowerCase())}` : `Comparten ${esc(g.N.get(c[0]).n.toLowerCase())}`}</small></span></button>`).join("")}</div>`
+      : ""
+  }
   const PASOS = (k) => {
     return listaP(caminoA(k), "Cómo se llega")
   }
@@ -556,7 +583,7 @@
       g = G()
     if (rr && rr.tipo === "recorrido") {
       const m = REC.rotos(g, rr.d.p)
-      $("pan").innerHTML = `<h2>${esc(rr.d.n)}</h2><p>${esc(REC.per(rr.d.q).n)}. ${rr.d.p.length} pasos.</p>${m ? '<p style="margin-top:8px;color:var(--link)">Los esquemas cambiaron y este recorrido quedó cortado. Elegí de nuevo por dónde va.</p>' : ""}<div class="f"><button class="pri" data-ac="edr">Cambiar</button><button data-ac="borr">Borrar</button></div>${listaP(rr.d.p, "Pasos")}`
+      $("pan").innerHTML = `<h2>${esc(rr.d.n)}</h2><p>${esc(REC.per(rr.d.q).n)}. ${rr.d.p.length} pasos.</p>${m ? '<p style="margin-top:8px;color:var(--link)">Los esquemas cambiaron y este recorrido quedó cortado. Elegí de nuevo por dónde va.</p>' : ""}<div class="f"><button class="pri" data-ac="edr">Cambiar</button><button data-ac="borr">Borrar</button></div>${listaP(rr.d.p, "Pasos")}${relH(rr.id, rr.d.p)}`
     } else if (f) {
       $("pan").innerHTML = `<h2>Flecha</h2><p>De ${esc(N.get(f.a).n)} se pasa a ${esc(N.get(f.b).n)}.</p><p style="margin-top:8px">${f.s ? "Sugerida por Claude: falta que la confirmen." : "Confirmada."}</p><div class="f">${f.s ? '<button class="pri" data-ac="ok">Confirmar</button>' : ""}<button data-ac="med">Agregar un paso en el medio</button><button data-ac="inv">Invertir</button><button data-ac="bf">Borrar</button></div>`
     } else if (n) {
@@ -580,7 +607,7 @@
       const sg = F.filter((x) => x.s).length,
         sin = [...N.values()].filter((x) => !x.x0 && !caminoA(x.k).length)
       $("pan").innerHTML =
-        `<h2>Desde la calle hacia adentro</h2><p>Cada flecha es un paso directo. Tocá un espacio para ver cómo se llega, con doble clic guardás ese recorrido y arrastrándolo lo movés.</p>` +
+        `<h2>Desde la calle hacia adentro</h2><p>Cada flecha es un paso directo. Tocá un espacio para ver cómo se llega, con doble clic guardás ese recorrido y arrastrándolo lo movés. Si arrastrás un recuadro, se mueve con todo lo que tiene adentro.</p>` +
         (F.length ? `<p style="margin-top:12px;color:var(--ink)">${sg ? `${F.length - sg} de ${F.length} flechas confirmadas.` : "Todas las flechas están confirmadas."}</p>` : "") +
         (sg ? '<div class="f"><button data-ac="okt">Confirmar todas</button></div>' : "") +
         (sin.length ? `<p style="color:var(--link)">Sin recorrido desde la calle: ${esc(sin.map((x) => x.n).join(", "))}.</p>` : "") +
@@ -808,7 +835,7 @@
     }
     if (g && g.dataset.k) arr = { t: "n", p, q, l: [N.get(g.dataset.k)], k: g.dataset.k }
     else if (g && g.dataset.f) arr = { t: "f", p, k: g.dataset.f, v: { ...v } }
-    else if (g && g.dataset.c && e.target.classList.contains("tc")) arr = { t: "n", p, q, l: [...N.values()].filter((n) => n.u === +g.dataset.c) }
+    else if (g && g.dataset.c && (e.pointerType !== "touch" || e.target.classList.contains("tc"))) arr = { t: "n", p, q, l: [...N.values()].filter((n) => n.u === +g.dataset.c) }
     else arr = { t: "v", p, v: { ...v } }
     if (arr.l) arr.l = arr.l.map((n) => ({ k: n.k, x: n.x, y: n.y }))
   }
@@ -898,7 +925,7 @@
   $("tz").onclick = () => ((traza = traza ? null : { a: sel && N.has(sel) ? sel : null }), dibuja())
   $("gu").lastElementChild.onclick = () => ((traza = null), dibuja())
   $("mas").onclick = () =>
-    dial(`<h2>${esc(sec.n)}</h2><div style="display:grid;gap:8px;margin-top:14px"><button id="ap">Agregar un paso</button><button id="ac">Agregar una calle</button><button id="gt">Guardar los recorridos del sector</button><button id="or">Ordenar de nuevo</button><button id="im">Bajar imagen</button><button data-no>Cerrar</button></div>`, () => {
+    dial(`<h2>${esc(sec.n)}</h2><div style="display:grid;gap:8px;margin-top:14px"><button id="ap">Agregar un paso</button><button id="ac">Agregar una calle</button><button id="gt">Guardar los recorridos del sector</button><button id="or">Ordenar de nuevo</button><button id="im">Bajar imagen</button><button id="ar">Cargar un archivo de cambios</button><input type="file" id="af" accept=".json" hidden><button data-no>Cerrar</button></div>`, () => {
       const nuevo = (t) => {
         $("dlg").close()
         dial(`<form><h2>${t === "calle" ? "Agregar una calle" : "Agregar un paso"}</h2><label class="cam">Nombre<input name="n" required maxlength="80" placeholder="${t === "calle" ? "Bv. Pellegrini" : "Portón, rampa, escalera"}"></label><div class="f"><button type="button" data-no>Cancelar</button><button class="pri">Agregar</button></div></form>`, (d) => {
@@ -922,6 +949,31 @@
         pregunta("¿Ordenar de nuevo?", "Las burbujas vuelven a acomodarse solas según las flechas. Se puede deshacer.", "Ordenar", () => {
           haz([...acomoda()].map(([k, p]) => lugar(k, ...p)))
           encuadra()
+        })
+      }
+      $("ar").onclick = () => $("af").click()
+      $("af").onchange = async (e) => {
+        const f = e.target.files[0]
+        $("dlg").close()
+        if (!f) return
+        let c
+        try {
+          c = JSON.parse(await f.text())
+          if (c.portal !== "cau-diagramas" || !Array.isArray(c.cambios) || !c.cambios.every((x) => typeof x.id === "string" && (x.desp === null || (x.desp && x.desp.id === x.id && x.desp.d && x.desp.tipo)))) throw 0
+        } catch (x) {
+          return avisar("Ese archivo no es de cambios de los diagramas.")
+        }
+        // solo toca lo que está como cuando se preparó el archivo
+        const o = (v) => (v && typeof v === "object" && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, o(v[k])])) : v),
+          ig = (a, b) => JSON.stringify(o(a || null)) === JSON.stringify(o(b || null)),
+          d = (r) => (r ? r.d : null),
+          ya = c.cambios.filter((x) => ig(d(trae(x.id)), d(x.desp))),
+          va = c.cambios.filter((x) => !ya.includes(x) && ig(d(trae(x.id)), d(x.antes))),
+          no = c.cambios.length - ya.length - va.length
+        if (!va.length) return avisar(no ? "Esos elementos cambiaron desde que se armó el archivo. No se cargó nada." : "Esos cambios ya estaban cargados.")
+        pregunta("¿Cargar estos cambios?", `${c.detalle} Son ${va.length} cambios.${no ? ` Otros ${no} se saltean porque ya los modificaron.` : ""} Se puede deshacer.`, "Cargar", () => {
+          haz(va.map((x) => [x.id, x.desp]))
+          avisar("Cambios cargados.")
         })
       }
       $("gt").onclick = () => {
