@@ -1569,6 +1569,22 @@
     try {
       bajar = window.claude && window.claude.use ? await window.claude.use("downloads") : null
     } catch (e) {}
+    // fuera de Claude no existe ese permiso: baja el navegador, sin pasar por .zip
+    if (!bajar)
+      bajar = {
+        nav: 1,
+        async save({ filename, data }) {
+          const a = document.createElement("a"),
+            u = URL.createObjectURL(data instanceof Blob ? data : new Blob([data]))
+          a.href = u
+          a.download = filename
+          document.body.append(a)
+          a.click()
+          a.remove()
+          setTimeout(() => URL.revokeObjectURL(u), 6e4)
+          return { status: "saved" }
+        },
+      }
     $("bE").hidden = $("bX").hidden = !bajar
   })()
   let xl = null
@@ -2227,7 +2243,7 @@
       ["gui", "Líneas guía"],
     ]
     $("capas").innerHTML =
-      `<b style="margin-top:0">Textos de los espacios</b><select id="c_tx" aria-label="Textos de los espacios">${TXO(UI.tx)}</select>` +
+      `<div class="cab"><b>Capas</b><button id="c_fj" aria-pressed="${!!UI.cf}" class="${UI.cf ? "on" : ""}" title="${UI.cf ? "Soltar: se cierra al tocar el plano" : "Dejar fijo: queda abierto mientras trabajás"}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 3h6l-1 5 3 3H5l3-3zM10 11v6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/></svg>${UI.cf ? "Fijo" : "Fijar"}</button></div><b>Textos de los espacios</b><select id="c_tx" aria-label="Textos de los espacios">${TXO(UI.tx)}</select>` +
       sw.map((x) => `<label for="c_${x[0]}">${x[1]}<input type="checkbox" role="switch" id="c_${x[0]}" ${(x[0] === "dm" ? CA.sd || verD() : x[0] === "n3" ? UI.n3 !== false : CA[clv(x[0])]) ? "checked" : ""}></label>`).join("") +
       `<label for="c_os" style="border-top:1px solid var(--line);margin-top:6px;padding-top:4px">Modo oscuro<input type="checkbox" role="switch" id="c_os" ${osc() ? "checked" : ""}></label><b>Espacio público y privado</b><select id="c_q" aria-label="Situación"><option value="0">No mostrar</option>${Q.filter(
         (q) => modo === "ed" || q.p.length,
@@ -2254,6 +2270,13 @@
         if (esc3) arma3()
       }
     $("c_so").onclick = () => $("bL").click()
+    $("c_fj").onclick = () => {
+      if (UI.cf) delete UI.cf
+      else UI.cf = true
+      guardaUI()
+      capas()
+      $("c_fj").focus()
+    }
     $("c_os").onchange = (e) => ponTema(e.target.checked)
     $("c_q").onchange = (e) => verEsc(+e.target.value)
     $("c_tx").onchange = (e) => ponTx(e.target.value)
@@ -7079,35 +7102,37 @@
       for (let i = 0; i + 1 < n.length; i += 2) o.push([+n[i], +n[i + 1]])
       return o
     }
-  let EO = { q: "t", ex: true, ur: false }
+  // q: "v" lo que se ve, "t" todo, "n" el nivel, "s" la selección
+  let EO = { q: "v", ex: true, ur: false }
   // dibujo 2D neutro: de acá salen el DXF, el SVG y el PNG
   function plano(im) {
-    const es = EO.ur ? esA() : "M",
+    const ve = EO.q === "v",
+      es = EO.ur || ve ? esA() : "M",
       o = [],
       s = EO.q === "s",
       ok = (k) => !s || ms.has(k) || k === sel || k === si || k === pa || k === xb,
-      nvs = EO.q === "n" ? [nl] : Array.from({ length: N[1] - N[0] + 1 }, (_, i) => N[0] + i),
+      nvs = EO.q === "n" ? [nl] : Array.from({ length: N[1] - N[0] + 1 }, (_, i) => N[0] + i).filter((l) => !ve || trz(l)),
       pol = (L, c, p, x = {}) => o.push({ L, c: hexC(c), p, cl: 1, ...x }),
       lin = (L, c, p, x = {}) => o.push({ L, c: hexC(c), p, ...x }),
       tx = (L, c, p, t, h) => o.push({ L, c: hexC(c), p: [p], t, h })
-    if (EO.ur && !s) {
-      for (const v of G.vi) lin("CALLES", "#9a9aa5", v[1], { w: [0.8, 1.6, 3, 5][v[0]] })
+    if ((EO.ur || ve) && !s) {
+      if (!ve || es !== "M") for (const v of G.vi) lin("CALLES", "#9a9aa5", v[1], { w: [0.8, 1.6, 3, 5][v[0]] })
       for (const p of G.ve) pol("MANZANAS", "#c9c9d2", p, { f: 0.5 })
       pol("MANZANAS", "#c9c9d2", G.plz)
     }
-    if (!s) pol("LIMITE_MANZANA", "#E20613", G.mz.slice(0, -1), { w: 2 })
-    if (EO.ex && !(im && es === "C"))
+    if (!s && !(ve && !CA[clv("lim")])) pol("LIMITE_MANZANA", "#E20613", G.mz.slice(0, -1), { w: 2 })
+    if ((ve ? es === "M" : EO.ex) && !(im && es === "C"))
       for (const b in EX.b) {
-        if ((SUELO.includes(b) && b !== "CAMPO") || !ok(b) || (EO.q === "n" && !enNivel(b, nl)) || (est(b) === "d" && UI.dm === false && !s)) continue
+        if ((SUELO.includes(b) && b !== "CAMPO") || !ok(b) || (EO.q === "n" && !enNivel(b, nl)) || (est(b) === "d" && UI.dm === false && !s && !ve) || (ve && (!veB(b) || !nvs.some((l) => enNivel(b, l))))) continue
         for (const r of mod(b).p)
           for (const g of r) {
             const q = g
             pol(est(b) === "d" ? "EXISTENTE_DEMOLER" : est(b) === "q" ? "EXISTENTE_QUEDA" : "EXISTENTE_EN_DUDA", est(b) === "d" ? "#E20613" : "#8b8f9e", q, { f: 0.16 })
           }
       }
-    if (EO.ur || s)
+    if (ve ? CA.urb : EO.ur || s)
       for (const u of U) {
-        if (!ok(u.k) || (im && !s && !u.e.includes(es))) continue
+        if (!ok(u.k) || ((im || ve) && !s && !u.e.includes(es))) continue
         const t = UR[u.t],
           q = geoU(u),
           kq = caja(q),
@@ -7147,7 +7172,7 @@
       tx(pre(l) + "_TEXTOS", "#222222", [p.x, p.y + h * 1.3], n2(p.m) + " m²", h * 0.8)
     }
     for (const y of Y) {
-      if (!ok(y.k) || (im && !s && es !== "M" && !veY(y))) continue
+      if (!ok(y.k) || (ve && (!CA.sim || !veY(y))) || (im && !s && es !== "M" && !veY(y))) continue
       const t = SI[y.t]
       for (const l of nvs) {
         if (l < y.a || l > y.b) continue
@@ -7183,7 +7208,11 @@
     }
     if (esN)
       for (const x of esen().p) if (ok(x.k)) pol("USO_" + x.z.toUpperCase(), x.z === "plz" ? "#8ab800" : x.z === "pub" ? "#1f6fd1" : x.z === "fil" ? "#8b8f9e" : "#222222", bordes(x.v), { f: 0.15 })
-    return o
+    if (!ve) return o
+    if (CA.gui) for (const g of GL) if (!g.c) lin("GUIAS", "#0b7fc2", numsP(lineaG(g)))
+    if (CA.cor) for (const c of CT) lin("CORTES", "#141414", [c.a, c.b])
+    // elementos que entran en la pantalla, enteros; calles, flujos y guías, que siguen por kilómetros, solo hasta el borde
+    return o.flatMap((e) => (!enPan(e.p) ? [] : e.t == null && !e.cl && /^(CALLES|GUIAS|URB_)/.test(e.L) ? recL(e.p).map((p) => ({ ...e, p })) : [e]))
   }
   const dxfT = (ls, ent0) => {
       const o = [
@@ -7262,15 +7291,47 @@
           .replace(/[^A-Z0-9_-]/g, "_")
       ).slice(0, 31),
     f3 = (v) => (Math.round(v * 1000) / 1000).toFixed(3)
-  function dxf2() {
-    const l = plano(),
+  const enPan = (q) => {
+    const b = caja(q.map((p) => pX(p[0], p[1])))
+    return b[2] > 0 && b[0] < W && b[3] > 0 && b[1] < A
+  }
+  // recorta una línea con el rectángulo de la pantalla
+  const recL = (q) => {
+    const o = []
+    for (let i = 1; i < q.length; i++) {
+      const a = pX(...q[i - 1]),
+        b = pX(...q[i]),
+        d = [b[0] - a[0], b[1] - a[1]]
+      let s = 0,
+        t = 1
+      for (const [v, k] of [
+        [a[0], d[0]],
+        [W - a[0], -d[0]],
+        [a[1], d[1]],
+        [A - a[1], -d[1]],
+      ])
+        if (Math.abs(k) < 1e-9) {
+          if (v < 0) t = -1
+        } else if (k > 0) s = Math.max(s, -v / k)
+        else t = Math.min(t, -v / k)
+      if (t <= s) continue
+      const en = (x) => [q[i - 1][0] + (q[i][0] - q[i - 1][0]) * x, q[i - 1][1] + (q[i][1] - q[i - 1][1]) * x]
+      const u = o[o.length - 1]
+      if (u && s === 0 && u.fin === i - 1) u.push(en(t))
+      else o.push([en(s), en(t)])
+      if (t === 1) o[o.length - 1].fin = i
+    }
+    return o.map((p) => [...p])
+  }
+  function dxf2(C) {
+    const l = C ? C.l : plano(),
       L = new Map(),
       o = []
     for (const e of l) {
       const n = capaN(e.L),
         c = aci(e.c)
       if (!L.has(n)) L.set(n, c)
-      const p = e.p.map(aPl)
+      const p = e.p.map(C ? (q) => [q[0], -q[1]] : aPl)
       if (e.t != null) {
         o.push(
           "0",
@@ -7306,10 +7367,10 @@
     }
     return dxfT([...L], o)
   }
-  function svg2() {
-    const l = plano(1),
-      e = EO.q === "s" || !EO.ur ? "M" : esA(),
-      pt =
+  function svg2(C) {
+    const l = C ? C.l : plano(1),
+      e = C || EO.q === "s" || !EO.ur ? "M" : esA(),
+      pt = C ? C.b :
         EO.q === "s"
           ? l.flatMap((x) => x.p)
           : e === "C"
@@ -7331,18 +7392,18 @@
       h = b[3] - b[1] + 2 * mg,
       u = w / 1000,
       pie = 70 * u,
-      tt = esc(act().n) + " · " + (EO.q === "n" ? nom(nl) : EO.q === "s" ? "Selección" : "Todos los niveles") + (e === "M" ? "" : " · Escala " + EA[e].toLowerCase()),
+      tt = C ? esc(act().n + " · " + C.n) : esc(act().n) + " · " + (EO.q === "n" ? nom(nl) : EO.q === "s" ? "Selección" : "Todos los niveles") + (e === "M" ? "" : " · Escala " + EA[e].toLowerCase()),
       r = [1000, 500, 200, 100, 50, 20, 10, 5, 2].find((v) => v < w * 0.25) || 1,
       fe = (n) => f3(n)
     return {
       w,
       h: h + pie,
-      s: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${fe(x)} ${fe(y)} ${fe(w)} ${fe(h + pie)}" width="${Math.round(w / u) * 2}" height="${Math.round((h + pie) / u) * 2}" font-family="Poppins, Arial, sans-serif"><rect x="${fe(x)}" y="${fe(y)}" width="${fe(w)}" height="${fe(h + pie)}" fill="#fff"/><defs><clipPath id="k"><rect x="${fe(x)}" y="${fe(y)}" width="${fe(w)}" height="${fe(h)}"/></clipPath></defs><g clip-path="url(#k)">${l.map((q) => (q.t != null ? `<text x="${fe(q.p[0][0])}" y="${fe(q.p[0][1])}" font-size="${fe(q.L.startsWith("URB") ? 13 * u : q.h)}" font-weight="600" text-anchor="middle" fill="${q.c}" paint-order="stroke" stroke="#fff" stroke-width="${fe(2.5 * u)}">${esc(q.t)}</text>` : `<path d="${"M" + q.p.map((p) => fe(p[0]) + " " + fe(p[1])).join("L")}${q.cl ? "Z" : ""}" fill="${q.f ? q.c : "none"}" fill-opacity="${q.f || 0}" stroke="${q.c}" stroke-width="${fe((q.w || 1.2) * u)}" stroke-linejoin="round"/>`)).join("")}</g><g fill="#141414" font-weight="600"><text x="${fe(x + 20 * u)}" y="${fe(y + h + 44 * u)}" font-size="${fe(20 * u)}">${tt}</text>${EO.ur && EO.q !== "s" ? `<text x="${fe(x + 20 * u)}" y="${fe(y + h + 62 * u)}" font-size="${fe(11 * u)}" font-weight="400">Calles: © colaboradores de OpenStreetMap</text>` : ""}<path d="M${fe(x + w - 20 * u - r)} ${fe(y + h + 44 * u)}h${r}" stroke="#141414" stroke-width="${fe(4 * u)}"/><text x="${fe(x + w - 20 * u - r / 2)}" y="${fe(y + h + 33 * u)}" font-size="${fe(16 * u)}" text-anchor="middle">${n0.format(r)} m</text><path d="M${fe(x + w - 30 * u)} ${fe(y + 16 * u)}l${fe(9 * u)} ${fe(28 * u)}l${fe(-9 * u)} ${fe(-6 * u)}l${fe(-9 * u)} ${fe(6 * u)}Z"/><text x="${fe(x + w - 30 * u)}" y="${fe(y + 62 * u)}" font-size="${fe(16 * u)}" text-anchor="middle">N</text></g></svg>`,
+      s: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${fe(x)} ${fe(y)} ${fe(w)} ${fe(h + pie)}" width="${Math.round(w / u) * 2}" height="${Math.round((h + pie) / u) * 2}" font-family="Poppins, Arial, sans-serif"><rect x="${fe(x)}" y="${fe(y)}" width="${fe(w)}" height="${fe(h + pie)}" fill="#fff"/><defs><clipPath id="k"><rect x="${fe(x)}" y="${fe(y)}" width="${fe(w)}" height="${fe(h)}"/></clipPath></defs><g clip-path="url(#k)">${l.map((q) => (q.t != null ? `<text x="${fe(q.p[0][0])}" y="${fe(q.p[0][1])}" font-size="${fe(q.L.startsWith("URB") ? 13 * u : q.h)}" font-weight="600" text-anchor="middle" fill="${q.c}" paint-order="stroke" stroke="#fff" stroke-width="${fe(2.5 * u)}">${esc(q.t)}</text>` : `<path d="${"M" + q.p.map((p) => fe(p[0]) + " " + fe(p[1])).join("L")}${q.cl ? "Z" : ""}" fill="${q.f ? q.c : "none"}" fill-opacity="${q.f || 0}" stroke="${q.c}" stroke-width="${fe((q.w || 1.2) * u)}" stroke-linejoin="round"/>`)).join("")}</g><g fill="#141414" font-weight="600"><text x="${fe(x + 20 * u)}" y="${fe(y + h + 44 * u)}" font-size="${fe(20 * u)}">${tt}</text>${!C && EO.ur && EO.q !== "s" ? `<text x="${fe(x + 20 * u)}" y="${fe(y + h + 62 * u)}" font-size="${fe(11 * u)}" font-weight="400">Calles: © colaboradores de OpenStreetMap</text>` : ""}<path d="M${fe(x + w - 20 * u - r)} ${fe(y + h + 44 * u)}h${r}" stroke="#141414" stroke-width="${fe(4 * u)}"/><text x="${fe(x + w - 20 * u - r / 2)}" y="${fe(y + h + 33 * u)}" font-size="${fe(16 * u)}" text-anchor="middle">${n0.format(r)} m</text>${C ? "" : `<path d="M${fe(x + w - 30 * u)} ${fe(y + 16 * u)}l${fe(9 * u)} ${fe(28 * u)}l${fe(-9 * u)} ${fe(-6 * u)}l${fe(-9 * u)} ${fe(6 * u)}Z"/><text x="${fe(x + w - 30 * u)}" y="${fe(y + 62 * u)}" font-size="${fe(16 * u)}" text-anchor="middle">N</text>`}</g></svg>`,
     }
   }
-  const png2 = () =>
+  const png2 = (g = svg2()) =>
     new Promise((s, n) => {
-      const g = svg2(),
+      const
         i = new Image(),
         k = 4000 / Math.max(g.w, g.h)
       i.onload = () => {
@@ -7358,6 +7419,8 @@
   // volúmenes: se arman con el mismo 3D de la web, en alturas reales
   async function volumenes() {
     await tres()
+    const ve = EO.q === "v" ? visto3() : null,
+      cor = ve && cv != null ? { P0: cx, pl: planosC(cx, vm === "2") } : null
     if (!esce) esce = new T.Scene()
     const c0 = { ...CA },
       r = $("rs"),
@@ -7372,15 +7435,15 @@
     hi = null
     ms.clear()
     sel = si = pa = xb = null
-    Object.assign(CA, { otr: true, exi: EO.ex, sim: true, sd: false })
+    if (!ve) Object.assign(CA, { otr: true, exi: EO.ex, sim: true, sd: false })
     try {
       zEx = 0
       arma3()
       gr.children.forEach((m) => {
         const d = m.userData
-        if (!m.isMesh || !(d.p || d.y || d.x) || (d.x && !EO.ex)) return
+        if (!m.isMesh || !(d.p || d.y || d.x) || (d.x && !EO.ex && !ve)) return
         const k = d.p || d.y || d.x
-        if (!ok(k)) return
+        if (!ok(k) || (ve && !ve.has(claV(d)))) return
         const p = d.p && pz(d.p),
           y = d.y && Y.find((v) => v.k === d.y),
           l = p ? lp(p) : y ? y.a : d.l
@@ -7392,9 +7455,8 @@
           id = new Map(),
           v = [],
           t = []
-        for (let i = 0; i < a.count; i += 3) {
-          const z = [0, 1, 2].map((j) => {
-            q.fromBufferAttribute(a, i + j).applyMatrix4(m.matrix)
+        const pone = (tr) => {
+          const z = tr.map((q) => {
             const w = aPl([q.x, q.z]),
               r3 = [w[0], w[1], q.y].map((n) => Math.round(n * 1000) / 1000),
               c = r3.join()
@@ -7406,6 +7468,30 @@
           })
           if (z[0] !== z[1] && z[1] !== z[2] && z[0] !== z[2]) t.push(z)
         }
+        for (let i = 0; i < a.count; i += 3) {
+          const tr = [0, 1, 2].map((j) => q.fromBufferAttribute(a, i + j).applyMatrix4(m.matrix).clone())
+          if (!cor) {
+            pone(tr)
+            continue
+          }
+          const c = recP(tr, cor.pl)
+          for (let j = 2; j < c.length; j++) pone([c[0], c[j - 1], c[j]])
+        }
+        // en un corte 3D, la cara cortada va cerrada
+        if (cor && !(d.x && SUELO.includes(d.x)))
+          for (const f of rellena(cortaM(m.geometry, m.matrix, cor.P0))) {
+            const V2 = (l) => l.map((p) => new T.Vector2(p[0], p[1])),
+              ex = V2(f.c),
+              hu = f.h.map(V2),
+              to = [...ex, ...hu.flat()]
+            for (const x of T.ShapeUtils.triangulateShape(ex, hu))
+              pone(
+                x.map((n) => {
+                  const w = deCU(cor.P0, to[n].x)
+                  return new T.Vector3(w[0], to[n].y, w[1])
+                }),
+              )
+          }
         if (!t.length) return
         const nm = p ? E[p.e].n : y ? y.n || SI[y.t].n : BI[k],
           col = p ? hexC(colE(p.e)) : y ? SI[y.t].c : est(k) === "d" ? "#E20613" : k === "CAMPO" ? "#3f9a4d" : "#b9bcc6",
@@ -7624,38 +7710,377 @@
     e.setUint32(16, of, true)
     return new Blob([...pt, ...ce, new Uint8Array(e.buffer)], { type: "application/zip" })
   }
+  // ===== lo que se ve: qué vista es, cómo se llama y qué entra en la pantalla
+  const nomV = () =>
+      cv != null ? nomC(corC(cv)).split(",")[0] : !esc3 ? (esA() !== "M" ? "Planta, " + EA[esA()].toLowerCase() : nl ? "Planta " + nom(nl).toLowerCase() : "Planta baja") : esK != null ? ES3.find((e) => e.k === esK).n : t3 === "p" ? "Peatonal" : "3D",
+    es3E = () => esc3 && (cv == null || vm === "3"),
+    claV = (d) => (d.p ? "p" + d.p : d.y ? "y" + d.y : "x" + d.x + "|" + (d.l || 0)),
+    mallas = () => gr.children.filter((m) => m.isMesh && m.visible && !m.userData.tapa && (m.userData.p || m.userData.y || m.userData.x))
+  // volúmenes visibles, según capas y niveles, que entran en el cuadro de la cámara
+  function visto3() {
+    cuadro3()
+    cam3.updateMatrixWorld()
+    const f = new T.Frustum().setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(cam3.projectionMatrix, cam3.matrixWorldInverse)),
+      o = new Set(),
+      b = new T.Box3()
+    for (const m of mallas()) {
+      m.updateMatrixWorld()
+      if (!m.geometry.boundingBox) m.geometry.computeBoundingBox()
+      b.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld)
+      if (f.intersectsBox(b)) o.add(claV(m.userData))
+    }
+    return o
+  }
+  const planosC = (P0, lat) => {
+    const d = new T.Vector3(P0.d[0], 0, P0.d[1]),
+      q = new T.Vector3(P0.r[0], 0, P0.r[1]),
+      w = P0.o[0] * P0.d[0] + P0.o[1] * P0.d[1],
+      u = P0.o[0] * P0.r[0] + P0.o[1] * P0.r[1],
+      l = [new T.Plane(d, -w)]
+    if (P0.f) l.push(new T.Plane(d.clone().negate(), w + P0.f))
+    if (lat) l.push(new T.Plane(q, -u), new T.Plane(q.clone().negate(), u + P0.L))
+    return l
+  }
+  // recorta un polígono con planos: queda lo que está adentro
+  function recP(c, pl) {
+    for (const p of pl) {
+      const o = []
+      for (let i = 0; i < c.length; i++) {
+        const a = c[i],
+          b = c[(i + 1) % c.length],
+          x = p.distanceToPoint(a),
+          y = p.distanceToPoint(b)
+        if (x >= 0) o.push(a)
+        if (x >= 0 !== y >= 0) o.push(a.clone().lerp(b, x / (x - y)))
+      }
+      c = o
+      if (c.length < 3) return []
+    }
+    return c
+  }
+  // corte y fachada en vectores: lo cortado, relleno, y lo que se ve detrás sin las líneas ocultas.
+  // Lo oculto se decide con un mapa de profundidad del corte entero, de unos 4 cm por punto
+  function vectorC() {
+    const P0 = cx,
+      mq = maqA(),
+      vi = vm === "2" ? null : visto3(),
+      l = [],
+      M = mallas(),
+      pl = planosC(P0, 1),
+      b3 = new T.Box3(),
+      F = P0.f || 1e9
+    let h0 = Math.min(0, cota(N[0])) - 1,
+      h1 = altoC() + 2
+    const L3 = M.map((m) => {
+      m.updateMatrixWorld()
+      if (!m.geometry.boundingBox) m.geometry.computeBoundingBox()
+      b3.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld)
+      h0 = Math.min(h0, b3.min.y - 0.5)
+      h1 = Math.max(h1, b3.max.y + 0.5)
+      return m
+    })
+    const mx = Math.min(R3.capabilities.maxTextureSize, W < 821 ? 4096 : 8192),
+      k = Math.min(mx / P0.L, mx / (h1 - h0)),
+      w = Math.floor(P0.L * k),
+      h = Math.floor((h1 - h0) * k),
+      ZF = 3000,
+      rt = new T.WebGLRenderTarget(w, h, { minFilter: T.NearestFilter, magFilter: T.NearestFilter }),
+      co = new T.OrthographicCamera(-P0.L / 2, P0.L / 2, (h1 - h0) / 2, -(h1 - h0) / 2, 0, ZF),
+      c0 = deCU(P0, P0.L / 2),
+      mt = [pl, []].map((p) => new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking, side: T.DoubleSide, clippingPlanes: p })),
+      px = new Uint8Array(w * h * 4),
+      vs = new Map(),
+      ma = new Map()
+    co.position.set(c0[0] - P0.d[0], (h0 + h1) / 2, c0[1] - P0.d[1])
+    co.lookAt(c0[0], (h0 + h1) / 2, c0[1])
+    co.updateMatrixWorld()
+    const bg = esce.background,
+      fg = esce.fog,
+      sm = R3.shadowMap.enabled,
+      cc = R3.getClearColor(new T.Color()).clone(),
+      ca = R3.getClearAlpha(),
+      est0 = new Set(M)
+    try {
+      for (const o of [...gr.children, ...esce.children]) {
+        if (o === gr) continue
+        vs.set(o, o.visible)
+        const ta = o.userData && o.userData.tapa && o.visible
+        if (est0.has(o) || ta) {
+          ma.set(o, o.material)
+          o.material = mt[ta ? 1 : 0]
+        } else o.visible = false
+      }
+      esce.background = null
+      esce.fog = null
+      R3.shadowMap.enabled = false
+      R3.localClippingEnabled = true
+      R3.setClearColor("#ffffff", 1)
+      R3.setRenderTarget(rt)
+      R3.clear()
+      R3.render(esce, co)
+      R3.readRenderTargetPixels(rt, 0, 0, w, h, px)
+    } finally {
+      R3.setRenderTarget(null)
+      vs.forEach((v, o) => (o.visible = v))
+      ma.forEach((v, o) => (o.material = v))
+      esce.background = bg
+      esce.fog = fg
+      R3.shadowMap.enabled = sm
+      R3.setClearColor(cc, ca)
+      rt.dispose()
+      mt.forEach((m) => m.dispose())
+      arma3()
+    }
+    const pr = (x, y) => {
+        if (x < 0 || y < 0 || x >= w || y >= h) return ZF
+        const i = (y * w + x) * 4
+        return ((px[i] / 16777216 + px[i + 1] / 65536 + px[i + 2] / 256 + px[i + 3]) / 256) * ZF - 1
+      },
+      libre = (u, y, d) => {
+        const a = Math.floor(u * k),
+          b = Math.floor((y - h0) * k)
+        for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) if (pr(a + i, b + j) >= d - 0.03) return true
+        return false
+      },
+      ya = new Set(),
+      A3 = new T.Vector3(),
+      ent2 = (c) => (c[0] === "p" ? ["VISTA_MASAS", colE(pz(+c.slice(1)).e)] : c[0] === "y" ? ["VISTA_SIMBOLOS", SI[Y.find((y) => y.k === +c.slice(1)).t].c] : est(c.slice(1).split("|")[0]) === "d" ? ["VISTA_A_DEMOLER", "#E20613"] : ["VISTA_EXISTENTE", "#8b8f9e"])
+    // un objeto entra si algo suyo aparece en la pantalla
+    const pan = (q) => {
+      if (vi) return true
+      const b = caja(q.map((p) => pxC(p[0], p[1])))
+      return b[2] > 0 && b[0] < W && b[3] > 0 && b[1] < A
+    }
+    for (const m of L3) {
+      const c = claV(m.userData)
+      if (vi && !vi.has(c)) continue
+      b3.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld)
+      const es = [b3.min.x, b3.max.x].flatMap((x) => [b3.min.z, b3.max.z].map((z) => aCU(P0, x, z)))
+      if (Math.max(...es.map((e) => e[1])) < 0 || Math.min(...es.map((e) => e[1])) > F) continue
+      if (!pan(es.flatMap((e) => [[e[0], b3.min.y], [e[0], b3.max.y]]))) continue
+      const g = new T.EdgesGeometry(m.geometry, 25),
+        a = g.attributes.position,
+        [LA, col] = ent2(c)
+      for (let i = 0; i < a.count; i += 2) {
+        const q = [0, 1].map((j) => {
+            A3.fromBufferAttribute(a, i + j).applyMatrix4(m.matrixWorld)
+            const [u, w] = aCU(P0, A3.x, A3.z)
+            return [u, A3.y, w]
+          }),
+          D = [0, 1, 2].map((j) => q[1][j] - q[0][j])
+        let t0 = 0,
+          t1 = 1
+        for (const [v, d] of [
+          [q[0][2] - 0.005, D[2]],
+          [F - q[0][2], -D[2]],
+          [q[0][0], D[0]],
+          [P0.L - q[0][0], -D[0]],
+        ])
+          if (Math.abs(d) < 1e-9) {
+            if (v < 0) t1 = -1
+          } else if (d > 0) t0 = Math.max(t0, -v / d)
+          else t1 = Math.min(t1, -v / d)
+        if (t1 <= t0) continue
+        const at = (t) => [q[0][0] + D[0] * t, q[0][1] + D[1] * t, q[0][2] + D[2] * t],
+          LL = Math.hypot(D[0], D[1]) * (t1 - t0)
+        if (LL < 0.02) continue
+        const n = Math.max(1, Math.min(3000, Math.ceil((LL * k) / 3)))
+        let ini = -1
+        for (let j = 0; j <= n; j++) {
+          const v = j < n && libre(...at(t0 + ((t1 - t0) * (j + 0.5)) / n))
+          if (v && ini < 0) ini = j
+          if (!v && ini >= 0) {
+            const e = [ini, j].map((x) => at(t0 + ((t1 - t0) * x) / n)),
+              z = e.map((p) => Math.round(p[0] * 50) + "," + Math.round(p[1] * 50)).sort().join(";")
+            ini = -1
+            if (Math.hypot(e[0][0] - e[1][0], e[0][1] - e[1][1]) < 0.02 || ya.has(z)) continue
+            ya.add(z)
+            l.push({ L: LA, c: hexC(col), p: e.map((p) => [p[0], -p[1]]), w: 0.8 })
+          }
+        }
+      }
+      g.dispose()
+    }
+    // lo cortado
+    const X = (v, d) => new T.Plane(new T.Vector3(d, 0, 0), v),
+      lados = [X(0, 1), X(P0.L, -1)]
+    for (const c of capL) {
+      if (mq && c.e === "d" && !CA.sd && UI.dm !== true) continue
+      const m = c.T === "m",
+        co = m ? (pz(c.k) ? colE(pz(c.k).e) : SI[Y.find((y) => y.k === c.k).t].c) : c.e === "d" ? "#E20613" : "#5d606c"
+      for (const q of c.ls) {
+        if (!pan(q.c)) continue
+        let p = q.c
+        if (q.z && p.some((v) => v[0] < 0 || v[0] > P0.L)) p = recP(p.map((v) => new T.Vector3(v[0], v[1], 0)), lados).map((v) => [v.x, v.y])
+        if (p.length > 1) l.push({ L: m ? "CORTE_MASAS" : c.e === "d" ? "CORTE_A_DEMOLER" : "CORTE_EXISTENTE", c: hexC(co), p: p.map((v) => [v[0], -v[1]]), cl: q.z ? 1 : 0, f: q.z ? (m ? 0.8 : 0.45) : 0, w: 2.4 })
+      }
+    }
+    for (let n = N[0]; n <= N[1]; n++) {
+      const y = -cota(n)
+      l.push({ L: n ? "NIVELES" : "TERRENO", c: n ? "#8b8f9e" : "#141414", p: [[0, y], [P0.L, y]], w: n ? 0.6 : 2.4 })
+      l.push({ L: "NIVELES_TEXTOS", c: "#222222", p: [[P0.L + 7, y - 0.3]], t: noc(n) + "  " + cotaT(n).replace(" est.", ""), h: Math.max(0.8, P0.L / 130) })
+    }
+    if (CA.lim)
+      for (let i = 0; i < G.mz.length - 1; i++) {
+        const a = aCU(P0, ...G.mz[i]),
+          b = aCU(P0, ...G.mz[i + 1])
+        if (a[1] > 0 === b[1] > 0) continue
+        const u = a[0] + ((b[0] - a[0]) * a[1]) / (a[1] - b[1])
+        if (u >= -1 && u <= P0.L + 1) l.push({ L: "LIMITE_MUNICIPAL", c: "#E20613", p: [[u, 1], [u, -altoC() - 2]], w: 1.2 })
+      }
+    for (const g of visGC()) {
+      const [a, b] = ptsGC(g),
+        v = pt2(a, b),
+        t = Math.abs(v[0]) > 1e-6 ? [-a[0] / v[0], (P0.L - a[0]) / v[0]] : [(h0 - a[1]) / v[1], (h1 - a[1]) / v[1]]
+      l.push({ L: "GUIAS", c: "#0b7fc2", p: t.map((x) => [a[0] + v[0] * x, -(a[1] + v[1] * x)]), w: 0.8 })
+    }
+    // hoja: lo que se ve en la pantalla, sin pasarse de las puntas del corte
+    const B = vm === "2" ? [Math.max(-2, oc.x - W / 2 / oc.z), Math.min(P0.L + 14, oc.x + W / 2 / oc.z), Math.max(h0, oc.y - A / 2 / oc.z), Math.min(h1, oc.y + A / 2 / oc.z)] : [-2, P0.L + 14, h0, h1]
+    return { l, n: nomC(corC(cv)), b: [[B[0], -B[3]], [B[1], -B[2]]] }
+  }
+  // la planta como está en la pantalla, con su orientación y sus capas, en un SVG que se abre en cualquier programa
+  async function fotoP(png) {
+    const S0 = [sel, si, pa, xb, nodo],
+      m0 = [...ms],
+      g0 = gq,
+      sv = $("svg"),
+      pro = ["fill", "fill-opacity", "fill-rule", "stroke", "stroke-opacity", "stroke-linecap", "stroke-linejoin", "opacity", "font-size", "font-weight", "text-anchor", "paint-order"]
+    let c
+    try {
+      sel = si = pa = xb = nodo = gq = null
+      ms.clear()
+      pinta()
+      c = sv.cloneNode(true)
+      const o = [...sv.querySelectorAll("*")],
+        d = [...c.querySelectorAll("*")],
+        fu = []
+      o.forEach((e, i) => {
+        const n = d[i]
+        if (e.closest("defs,mask,pattern")) return
+        const t = getComputedStyle(e)
+        if (t.display === "none" || t.visibility === "hidden" || ["hd", "im"].includes(e.id)) return fu.push(n)
+        if (e.tagName === "g" || e.tagName === "title") {
+          if (t.opacity !== "1") n.setAttribute("opacity", t.opacity)
+          n.removeAttribute("class")
+          return
+        }
+        const nada = (v) => v === "none" || v === "transparent" || v === "rgba(0, 0, 0, 0)"
+        if (e.tagName !== "text" && nada(t.fill) && nada(t.stroke)) return fu.push(n)
+        n.removeAttribute("style")
+        n.removeAttribute("class")
+        for (const p of pro) n.setAttribute(p, t.getPropertyValue(p).replace(/"/g, ""))
+        let w = parseFloat(t.strokeWidth) || 0,
+          da = t.strokeDasharray
+        if (t.vectorEffect === "non-scaling-stroke") {
+          const m = e.getCTM(),
+            z = Math.hypot(m.a, m.b) || 1
+          w /= z
+          if (da !== "none") da = da.replace(/[\d.]+(px)?/g, (v) => parseFloat(v) / z)
+          n.removeAttribute("vector-effect")
+        }
+        n.setAttribute("stroke-width", w)
+        if (da !== "none") n.setAttribute("stroke-dasharray", da)
+      })
+      fu.forEach((n) => n.remove())
+      c.querySelectorAll("title").forEach((n) => n.remove())
+    } finally {
+      ;[sel, si, pa, xb, nodo] = S0
+      gq = g0
+      m0.forEach((k) => ms.add(k))
+      pinta()
+    }
+    const pie = 40,
+      fo = getComputedStyle($("esc")).backgroundColor,
+      m = [2000, 1000, 500, 200, 100, 50, 20, 10, 5, 2, 1, 0.5, 0.2, 0.1].find((v) => v * V.z < W * 0.22) || 0.1,
+      L = m * V.z
+    let ty = ""
+    // en la imagen, la letra viaja adentro
+    if (png)
+      for (const h of document.styleSheets)
+        try {
+          for (const q of h.cssRules)
+            if (q.type === 5 && /poppins/i.test(q.cssText) && ty.length < 4e5) {
+              const u = new URL(/url\("?([^")]+)/.exec(q.cssText)[1], h.href || location.href),
+                b = await (await fetch(u)).blob(),
+                a = await new Promise((k) => {
+                  const f = new FileReader()
+                  f.onload = () => k(f.result)
+                  f.readAsDataURL(b)
+                })
+              ty += `@font-face{font-family:Poppins;font-weight:${q.style.getPropertyValue("font-weight") || 400};src:url(${a})}`
+            }
+        } catch (e) {}
+    return {
+      w: W,
+      h: A + pie,
+      s: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${A + pie}" width="${Math.round(W * 2)}" height="${Math.round((A + pie) * 2)}" font-family="Poppins, Arial, sans-serif">${ty ? `<style>${ty}</style>` : ""}<defs><clipPath id="hoja"><rect width="${W}" height="${A}"/></clipPath></defs><rect width="${W}" height="${A + pie}" fill="#fff"/><g clip-path="url(#hoja)"><rect width="${W}" height="${A}" fill="${fo}"/>${new XMLSerializer().serializeToString(c.querySelector("#v")).replace(' xmlns="http://www.w3.org/2000/svg"', "")}<g transform="translate(${W - 34} 40) rotate(${rv})"><path d="M0 -22L7 8L0 3L-7 8Z" fill="#141414"/><text y="-26" text-anchor="middle" font-size="12" font-weight="700" fill="#141414">N</text></g></g><g fill="#141414" font-weight="600"><text x="16" y="${A + 25}" font-size="14">${esc(act().n + " · " + nomV())}</text>${esA() === "M" ? "" : `<text x="${W / 2}" y="${A + 25}" font-size="10" font-weight="400" text-anchor="middle">Calles: © colaboradores de OpenStreetMap</text>`}<path d="M${W - 16 - L} ${A + 26}h${L}" stroke="#141414" stroke-width="3"/><text x="${W - 16 - L / 2}" y="${A + 19}" font-size="11" text-anchor="middle">${comaE(m)} m</text></g></svg>`,
+    }
+  }
+  const comaE = (v) => String(v).replace(".", ",")
+  // dónde estaba parado el que mira, en las coordenadas de los planos
+  function camaraT() {
+    const p = cam3.position,
+      d = cam3.getWorldDirection(new T.Vector3()),
+      a = aPl([p.x, p.z]),
+      b = aPl([p.x + d.x * 10, p.z + d.z * 10])
+    return [
+      "Vista: " + nomV(),
+      `Observador X ${f3(a[0])}  Y ${f3(a[1])}  Z ${f3(p.y)}`,
+      `Mira hacia X ${f3(b[0])}  Y ${f3(b[1])}  Z ${f3(p.y + d.y * 10)}`,
+      cam3.isOrthographicCamera ? "Proyección axonométrica" : `Distancia focal ${focA()} mm (cuadro de 36 x 24 mm)`,
+      ...(esPe() && C3.pf === "2" ? [`Dos puntos de fuga: verticales a plomo, con el cuadro corrido ${f3((Math.tan(pe.p) * focA()))} mm en altura`] : []),
+      "Metros, coordenadas de los planos.",
+    ].join("\r\n")
+  }
   async function arma(f) {
-    const n = ("Mesa CAU - " + act().n + (EO.q === "n" ? " - " + nom(nl) : EO.q === "s" ? " - selección" : "")).replace(/[^\p{L}\d ._-]/gu, "")
-    if (f === "svg") return [n + ".svg", new Blob([svg2().s], { type: "image/svg+xml" })]
-    if (f === "png") return [n + ".png", await png2()]
-    if (f === "dxf") return [n + " - DXF 2D.zip", zip([[n + ".dxf", dxf2()]])]
+    const v = EO.q === "v",
+      nv = bajar && bajar.nav,
+      n = ("Mesa CAU - " + act().n + (v ? " - " + nomV() : EO.q === "n" ? " - " + nom(nl) : EO.q === "s" ? " - selección" : "")).replace(/[^\p{L}\d ._-]/gu, ""),
+      suelto = (x, d) => [n + x, new Blob([d])]
+    if (v && f === "png" && esc3) {
+      const b = await captura()
+      if (!b) throw Error("imagen")
+      return [n + ".png", b]
+    }
+    const C = v && esc3 && !es3E() && (f === "svg" || f === "dxf") ? vectorC() : null
+    if (f === "svg") return [n + ".svg", new Blob([(v && !C ? await fotoP() : svg2(C)).s], { type: "image/svg+xml" })]
+    if (f === "png") return [n + ".png", await png2(v ? await fotoP(1) : svg2())]
+    if (f === "dxf") {
+      const d = dxf2(C)
+      return nv ? suelto(".dxf", d) : [n + " - DXF 2D.zip", zip([[n + ".dxf", d]])]
+    }
     const L = await volumenes()
     if (!L.length) throw Error("vacio")
-    if (f === "ifc") return [n + " - IFC.zip", zip([[n + ".ifc", ifc3(L)]])]
-    if (f === "dx3") return [n + " - DXF 3D.zip", zip([[n + " 3D.dxf", dxf3(L)]])]
+    if (f === "ifc") return nv ? suelto(".ifc", ifc3(L)) : [n + " - IFC.zip", zip([[n + ".ifc", ifc3(L)]])]
+    if (f === "dx3") return nv ? suelto((/3D$/.test(n) ? "" : " 3D") + ".dxf", dxf3(L)) : [n + " - DXF 3D.zip", zip([[n + " 3D.dxf", dxf3(L)]])]
     const [a, b] = obj3(L)
-    return [
-      n + " - OBJ.zip",
-      zip([
-        ["modelo.obj", a],
-        ["modelo.mtl", b],
-      ]),
-    ]
+    return [n + " - OBJ.zip", zip([["modelo.obj", a], ["modelo.mtl", b], ...(v ? [["camara.txt", new TextEncoder().encode(camaraT())]] : [])])]
   }
   function panelE() {
     const d = $("dex"),
-      hs = ms.size || sel || si || pa || xb
+      hs = ms.size || sel || si || pa || xb,
+      v = EO.q === "v",
+      s3 = es3E()
     if (EO.q === "s" && !hs) EO.q = "t"
-    const F = (k, t, s) => `<button data-fe="${k}"><b>${t}</b><span>${s}</span></button>`
-    d.innerHTML = `<div class="ti"><h2>Exportar</h2><button id="eX" aria-label="Cerrar">×</button></div><p class="s">Qué querés exportar</p><div class="seg es3">${[
+    const F = (k, t, s) => `<button data-fe="${k}"><b>${t}</b><span>${s}</span></button>`,
+      f2 = F("dxf", "DXF", "AutoCAD, Archicad") + F("svg", "SVG", "Editable en vectores") + F("png", "PNG", "Imagen"),
+      cu = () => {
+        const q = s3 ? visto3() : null,
+          a = P.filter((p) => (q ? q.has("p" + p.k) : enPan(cir3(p)) && trz(lp(p)))).length
+        return `${a} de ${P.length} masas entran en la pantalla.`
+      }
+    d.innerHTML = `<div class="ti"><h2>Exportar</h2><button id="eX" aria-label="Cerrar">×</button></div><div class="seg es3">${[
+      ["v", "Lo que veo"],
       ["t", "Todo"],
       ["n", nom(nl)],
       ["s", "La selección"],
     ]
       .map((x) => `<button data-eq="${x[0]}" class="${EO.q === x[0] ? "on" : ""}" aria-pressed="${EO.q === x[0]}" ${x[0] === "s" && !hs ? "disabled" : ""}>${x[1]}</button>`)
-      .join(
-        "",
-      )}</div><label class="sd">Incluir lo existente${UI.dm === false && hayD() ? " (sin lo que se demuele)" : ""}<input type="checkbox" role="switch" id="eE" ${EO.ex ? "checked" : ""}></label><label class="sd">Incluir ciudad y entorno (solo 2D)<input type="checkbox" role="switch" id="eU" ${EO.ur ? "checked" : ""}></label><p class="s">2D</p><div class="fe">${F("dxf", "DXF", "AutoCAD, Archicad")}${F("svg", "SVG", "Editable en vectores")}${F("png", "PNG", "Imagen")}</div><p class="s">3D</p><div class="fe">${F("ifc", "IFC", "Archicad, Revit")}${F("dx3", "DXF 3D", "AutoCAD, SketchUp")}${F("obj", "OBJ", "Render y modelado")}</div><p class="s" id="eM" aria-live="polite">DXF e IFC usan las coordenadas de tus planos, en metros. DXF, IFC y OBJ se bajan dentro de un .zip.</p>`
+      .join("")}</div>${
+      v
+        ? `<p><b>${esc(nomV())}</b>${esc3 && !s3 ? "" : ". " + cu()}</p><p class="s">Sale lo que tenés prendido en Capas y en los niveles. ${s3 ? "Los volúmenes van " + (cv != null ? "seccionados por el corte" : "enteros") + ", en su altura real. La imagen sale con la cámara y el estilo de ahora." : esc3 ? "El DXF y el SVG llevan lo cortado y lo que se ve detrás, sin líneas ocultas." : "El DXF lleva los elementos enteros en las coordenadas de tus planos. El SVG y la imagen salen como los ves."}</p><div class="fe">${s3 ? (cv != null ? "" : F("ifc", "IFC", "Archicad, Revit")) + F("dx3", "DXF 3D", "AutoCAD, SketchUp") + F("obj", "OBJ", "Render, con la cámara") + F("png", "PNG", "Imagen de esta vista") : f2}</div>`
+        : `<label class="sd">Incluir lo existente${UI.dm === false && hayD() ? " (sin lo que se demuele)" : ""}<input type="checkbox" role="switch" id="eE" ${EO.ex ? "checked" : ""}></label><label class="sd">Incluir ciudad y entorno (solo 2D)<input type="checkbox" role="switch" id="eU" ${EO.ur ? "checked" : ""}></label><p class="s">2D</p><div class="fe">${f2}</div><p class="s">3D</p><div class="fe">${F("ifc", "IFC", "Archicad, Revit")}${F("dx3", "DXF 3D", "AutoCAD, SketchUp")}${F("obj", "OBJ", "Render y modelado")}</div>`
+    }<p class="s" id="eM" aria-live="polite">${v ? "" : "DXF e IFC usan las coordenadas de tus planos, en metros."}</p>`
     $("eX").onclick = () => d.close()
     d.querySelectorAll("[data-eq]").forEach(
       (b) =>
@@ -7664,28 +8089,33 @@
           panelE()
         }),
     )
-    $("eE").onchange = (e) => (EO.ex = e.target.checked)
-    $("eU").onchange = (e) => (EO.ur = e.target.checked)
+    if ($("eE")) {
+      $("eE").onchange = (e) => (EO.ex = e.target.checked)
+      $("eU").onchange = (e) => (EO.ur = e.target.checked)
+    }
     d.querySelectorAll("[data-fe]").forEach(
       (b) =>
         (b.onclick = async () => {
-          const m = $("eM")
+          const m = $("eM"),
+            t = d.querySelectorAll("[data-fe]")
           m.textContent = "Armando el archivo…"
+          t.forEach((x) => (x.disabled = true))
+          await new Promise((k) => setTimeout(k, 30))
           try {
-            const [n, a] = await arma(b.dataset.fe)
-            await bajar.save({ filename: n, data: a })
-            m.textContent = "Listo: " + n
+            const [n, a] = await arma(b.dataset.fe),
+              q = await bajar.save({ filename: n, data: a })
+            m.textContent = q && q.status === "cancelled" ? "No se guardó." : "Listo: " + n
           } catch (e) {
-            m.textContent = e && e.code === "declined" ? "No se guardó." : e && e.message === "vacio" ? "No hay volúmenes para exportar con esa opción." : "No se pudo guardar. Probá de nuevo."
+            m.textContent = e && e.code === "declined" ? "No se guardó." : e && e.message === "vacio" ? "No hay volúmenes para exportar con esa opción." : "No se pudo armar el archivo. Probá de nuevo."
           }
+          t.forEach((x) => (x.disabled = false))
         }),
     )
   }
   $("bX").onclick = () => {
     EO.ex = exiV()
     EO.ur = !esc3 && esA() !== "M"
-    if (ms.size || sel || si || pa || xb) EO.q = "s"
-    else if (EO.q === "s") EO.q = "t"
+    EO.q = "v"
     panelE()
     $("dex").showModal()
   }
@@ -9692,10 +10122,12 @@
     oc.y = (h0 + h1) / 2 + (tp - bp) / 2 / oc.z
     dib3()
   }
+  // media apertura del corte en perspectiva: 25° o la distancia focal elegida
+  const anC = () => (C3.fc ? tanV(C3.fc) : Math.tan(rad(25)))
   function cuadroC() {
     const P0 = cx || planoC(corC(cv)),
       m = deCU(P0, oc.x),
-      D = vm === "2" ? 800 : A / oc.z / 2 / Math.tan(rad(25))
+      D = vm === "2" ? 800 : A / oc.z / 2 / anC()
     if (vm === "2") {
       if (!camO) camO = new T.OrthographicCamera(-1, 1, 1, -1, 1, 4000)
       const w = W / 2 / oc.z,
@@ -9704,7 +10136,7 @@
       cam3 = camO
     } else {
       cam3 = camP
-      cam3.fov = 50
+      cam3.fov = (2 * Math.atan(anC()) * 180) / PI
       cam3.aspect = W / A
     }
     cam3.position.set(m[0] - P0.d[0] * D, oc.y, m[1] - P0.d[1] * D)
@@ -10209,7 +10641,7 @@
       ["3", "3D"],
     ]
       .map(([k, n]) => `<button data-vm="${k}" class="${vm === k ? "on" : ""}" aria-pressed="${vm === k}">${n}</button>`)
-      .join("")}</div><button data-pn="1" class="pn${UI.pn ? "" : " ab"}" aria-expanded="${!UI.pn}"><span>${UI.pn ? esc(nomC(corC(cv)).split(",")[0]) : "Ocultar cortes"}</span><i></i></button>${
+      .join("")}</div>${vm === "2" ? "" : `<button data-cam class="pn${kp === "c" ? " ab" : ""}" aria-expanded="${kp === "c"}" aria-controls="ajk"><span>Cámara</span><i></i></button>`}<button data-pn="1" class="pn${UI.pn ? "" : " ab"}" aria-expanded="${!UI.pn}"><span>${UI.pn ? esc(nomC(corC(cv)).split(",")[0]) : "Ocultar cortes"}</span><i></i></button>${
       UI.pn
         ? ""
         : `<div class="el">${CT.map(it).join("")}${Object.keys(AF)
@@ -10236,6 +10668,7 @@
           if (v === vm) return
           vm = v
           if (v === "3") mira3()
+          panelK()
           panelC()
           arma3()
         }),
@@ -10555,8 +10988,6 @@
     R3.shadowMap.enabled = on
     if (sol) sol.visible = on
     if (piso) piso.visible = on
-    $("bQ").classList.toggle("on", maqB())
-    $("bQ").ariaPressed = maqB()
     if (!on) return
     creaSol()
     sol.visible = piso.visible = true
@@ -10612,7 +11043,9 @@
       }
       if (d.tapa) {
         if (d.x && est(d.x) === "d" && !CA.sd && UI.dm !== true) m.visible = false
-        M.color.set(d.p && (d.p === sel || ms.has(d.p)) ? "#E20613" : "#3b3c43")
+        if (d.p && (d.p === sel || ms.has(d.p))) M.color.set("#E20613")
+        else if (d.p && estiV() === 2) M.color.set(hexC(colU(pz(d.p).e)))
+        else M.color.set("#3b3c43")
         return
       }
       if (d.mk) {
@@ -10633,7 +11066,11 @@
           return
         }
       }
-      if (d.p || d.y) blanca(m, d.p === sel || ms.has(d.p || d.y) || d.y === si, true, cp)
+      if (d.p || d.y) {
+        const s = d.p === sel || ms.has(d.p || d.y) || d.y === si
+        blanca(m, s, true, cp)
+        if (estiV() === 2) m.material.color.set(s ? "#ff4a55" : hexC(d.p ? colU(pz(d.p).e) : SI[Y.find((v) => v.k === d.y).t].c)).lerp(new T.Color("#ffffff"), s ? 0 : 0.1)
+      }
       else m.visible = false
     })
     linea(G.mz, 0.03, "#141418", 1)
@@ -10685,16 +11122,45 @@
     arma32()
     maqueta()
   }
-  $("bQ").onclick = () => {
-    esK = null
-    if (cv == null && t3 === "p") UI.mqp = !maqB()
-    else UI.mq = !UI.mq
-    guardaUI()
-    arma3()
+  // en "Color por programa" también tienen tono propio los subsectores y sectores sin dividir, dentro de su familia
+  const TU = {}
+  {
+    const n = {}
+    for (const q of [Object.keys(SU).filter((k) => !SU[k].se), Object.keys(SU).filter((k) => SU[k].se)])
+      for (const k of q) (n[E[k].c] = n[E[k].c] || []).push(k)
+    for (const c in n)
+      n[c].forEach((k, i) => {
+        const [h, s0, w] = BH[c],
+          t = (i * 0.618) % 1
+        TU[k] = [(h + ((i % 5) - 2) * w * 0.6 + 360) % 360, Math.min(60, s0 + 10), Math.round(36 + t * 34)]
+      })
   }
+  const colU = (e) => (TU[e] && !TN[e] ? hs(...TU[e]) : colE(e))
+  // estilo: true modelo blanco, false rayos X, 2 color por programa. La vista peatonal guarda el suyo
+  const ponEs = (v) => {
+      esK = null
+      if (cv == null && t3 === "p") UI.mqp = v
+      else UI.mq = v
+      guardaUI()
+      arma3()
+      pintQ()
+      lisE3()
+    },
+    ESV = [
+      ["sB", true, "Modelo blanco"],
+      ["sX", false, "Rayos X"],
+      ["sC", 2, "Color por programa"],
+    ]
+  for (const [i, v] of ESV) $(i).onclick = () => ponEs(v)
   const pintQ = () => {
-    for (const i of ["bQ", "bK"]) $(i).hidden = !esc3 || (i === "bK" && !bajar)
-    $("bJ").hidden = !esc3 || cv != null
+    const v = estiV()
+    for (const [i, x] of ESV) {
+      const o = x === v
+      if ($(i).ariaPressed !== String(o)) {
+        $(i).ariaPressed = String(o)
+        $(i).classList.toggle("on", o)
+      }
+    }
     if (esc3) for (const k of "CEM") $("v" + k).classList.remove("on")
   }
   const marcQ = pinta
@@ -10704,10 +11170,7 @@
   }
   // la captura se arma con cuatro pasadas corridas un píxel, para que las líneas no salgan finitas
   async function captura() {
-    if (!esc3 || !bajar) return
-    const b = $("bK")
-    if (b.disabled) return
-    b.disabled = true
+    if (!esc3 || capt) return null
     const S0 = [sel, si, pa, xb, cq],
       m0 = [...ms],
       pr = R3.getPixelRatio(),
@@ -10778,21 +11241,9 @@
       esK = ek
       m0.forEach((q) => ms.add(q))
       arma3()
-      b.disabled = false
     }
-    if (!bl) return avisar("No se pudo armar la captura.")
-    const t = new Date(),
-      z = (v) => String(v).padStart(2, "0"),
-      v = cA() ? nomC(corC(cv)).split(",")[0] : esK != null ? ES3.find((e) => e.k === esK).n : t3 === "p" ? "Peatonal" : "Aérea"
-    try {
-      const r = await bajar.save({ filename: `Mesa CAU - ${act().n} - ${v} ${z(t.getHours())}.${z(t.getMinutes())}.${z(t.getSeconds())}.png`.replace(/[\\/:*?"<>|]/g, "-"), data: bl })
-      if (!r || r.status !== "cancelled") avisar("Captura lista.")
-    } catch (e) {
-      avisar("No se bajó la captura.")
-    }
+    return bl
   }
-  $("bK").onclick = captura
-  pintQ()
 
   // ===== sol real: posición calculada para el estadio, con el norte geográfico de la base (OpenStreetMap)
   const LAT = -31.6316,
@@ -11014,7 +11465,8 @@
       UI.so = SO
       guardaUI()
     }
-  const maqB = () => (cv == null && t3 === "p" ? UI.mqp !== false : !!UI.mq)
+  const estiV = () => (cv == null && t3 === "p" ? (UI.mqp === undefined ? true : UI.mqp) : UI.mq === 2 ? 2 : !!UI.mq),
+    maqB = () => estiV() !== false
   const marcoE = () => {
       const a = C3.as.split(":").map(Number)
       if (a.length < 2) return null
@@ -11345,7 +11797,7 @@
         : { x: r2(ob.x), y: r2(ob.y), z: r2(ob.z), a: Math.round(ob.a * 1e4) / 1e4, e: Math.round(ob.e * 1e4) / 1e4, d: r2(ob.d), f: C3.fa, ax: C3.ax ? 1 : 0 },
     as: C3.as,
     s: [SO.on ? 1 : 0, SO.d, SO.h, SO.i],
-    q: maqB() ? 1 : 0,
+    q: +estiV(),
     x: CA.exi ? 1 : 0,
   })
   async function abreE(k) {
@@ -11358,12 +11810,12 @@
     if (e.t === "p") {
       pe = { x: c.x, z: c.z, h: c.h, a: c.a, p: c.p, ...(c.v ? { v: 1 } : {}) }
       Object.assign(C3, { fp: c.f, o: c.o, pf: c.pf })
-      UI.mqp = !!e.q
+      UI.mqp = e.q === 2 ? 2 : !!e.q
     } else {
       Object.assign(ob, { x: c.x, y: c.y, z: c.z, a: c.a, e: c.e, d: c.d })
       C3.fa = c.f
       C3.ax = !!c.ax
-      UI.mq = !!e.q
+      UI.mq = e.q === 2 ? 2 : !!e.q
     }
     guaC()
     await abre3(e.t)
@@ -11440,6 +11892,7 @@
       ]
         .map(([k, n, a]) => `<button data-di="${a}" title="Isométrica desde el ${rumbo({ no: 315, ne: 45, se: 135, so: 225 }[k])}">${n}</button>`)
         .join("")}<button data-di="t" title="Desde arriba">Arriba</button></div>`
+    h += `<button data-cam class="pn${kp === "c" ? " ab" : ""}" aria-expanded="${kp === "c"}" aria-controls="ajk"><span>Cámara</span><i></i></button>`
     h += `<button data-pn="1" class="pn${UI.pn ? "" : " ab"}" aria-expanded="${!UI.pn}"><span>${UI.pn ? `Escenas (${L.length})` : "Ocultar escenas"}</span><i></i></button>`
     if (!UI.pn) {
       h += `<div class="el">${L.map((e) => {
@@ -11622,25 +12075,30 @@
   let kp = ""
   function panelK() {
     const b = $("ajk")
-    if (kp === "c" && (!esc3 || cv != null)) kp = ""
+    if (kp === "c" && (!esc3 || (cv != null && vm === "2"))) kp = ""
     $("ajk").classList.toggle("sol", kp === "s")
+    $("ajk").classList.toggle("cam", kp === "c")
+    document.querySelectorAll("[data-cam]").forEach((x) => {
+      x.ariaExpanded = String(kp === "c")
+      x.classList.toggle("ab", kp === "c")
+    })
     $("bru").ariaExpanded = kp === "s"
     $("bL").classList.toggle("on", kp === "s")
-    $("bJ").classList.toggle("on", kp === "c")
     $("bL").ariaExpanded = kp === "s"
-    $("bJ").ariaExpanded = kp === "c"
     b.hidden = !kp
     if (!kp) return
     const ra = (i, t, v, a, z, s, x) => `<label for="${i}"><span>${t}<b id="${i}v">${x}</b></span><input type="range" id="${i}" min="${a}" max="${z}" step="${s}" value="${v}"></label>`,
       cab = (t) => `<div class="ti"><h2>${t}</h2><button id="kx" aria-label="Cerrar">×</button></div>`
     if (kp === "c") {
-      const pt = t3 === "p",
+      const pt = t3 === "p" && cv == null,
+        fo = pt ? "fp" : cv != null && vm === "p" ? "fc" : "fa",
+        vf = C3[fo] || Math.round(((A / Math.min(W, 1.5 * A)) * 18) / Math.tan(rad(25))),
         an = (f) => Math.round((2 * Math.atan(18 / f) * 180) / PI)
       b.innerHTML =
-        cab("Cámara " + (pt ? "peatonal" : "aérea")) +
+        cab("Cámara") +
         (pt ? ra("ko", "Altura del ojo", C3.o, 0.4, 3, 0.05, n2(C3.o) + " m") : "") +
-        (!pt && C3.ax ? "" : ra("kd", "Distancia focal", pt ? C3.fp : C3.fa, 10, 120, 1, `${pt ? C3.fp : C3.fa} mm, ${an(pt ? C3.fp : C3.fa)}°`)) +
-        `<label for="ke"><span>Encuadre</span><select id="ke">${[
+        (fo === "fa" && C3.ax ? "" : ra("kd", "Distancia focal", vf, 10, 120, 1, `${vf} mm, ${an(vf)}°`)) +
+        (cv != null ? "" : `<label for="ke"><span>Encuadre</span><select id="ke">${[
           ["", "Libre"],
           ["16:9", "16:9"],
           ["3:2", "3:2"],
@@ -11651,7 +12109,7 @@
           .map(([k, n]) => `<option value="${k}" ${C3.as === k ? "selected" : ""}>${n}</option>`)
           .join(
             "",
-          )}</select></label>${pt ? `<p class="s">${matchMedia("(pointer:coarse)").matches ? "Arrastrá para mirar. Dos toques en un lugar te llevan ahí. Separá dos dedos para avanzar." : "Arrastrá para mirar. Doble clic en un lugar te lleva ahí, también arriba de una bandeja. W A S D o las flechas para caminar, Shift más rápido, Q y E para bajar y subir."}</p>` : ""}`
+          )}</select></label>`) + `${pt ? `<p class="s">${matchMedia("(pointer:coarse)").matches ? "Arrastrá para mirar. Dos toques en un lugar te llevan ahí. Separá dos dedos para avanzar." : "Arrastrá para mirar. Doble clic en un lugar te lleva ahí, también arriba de una bandeja. W A S D o las flechas para caminar, Shift más rápido, Q y E para bajar y subir."}</p>` : ""}`
       if ($("ko"))
         $("ko").oninput = (e) => {
           C3.o = +e.target.value
@@ -11662,12 +12120,12 @@
       if ($("kd"))
         $("kd").oninput = (e) => {
           const v = +e.target.value
-          C3[pt ? "fp" : "fa"] = v
+          C3[fo] = v
           $("kdv").textContent = `${v} mm, ${an(v)}°`
           esK = null
           dib3()
         }
-      $("ke").onchange = (e) => {
+      if ($("ke")) $("ke").onchange = (e) => {
         C3.as = e.target.value
         esK = null
         guaC()
@@ -11762,16 +12220,17 @@
   }
   $("bL").onclick = () => {
     kp = kp === "s" ? "" : "s"
-    if (!$("capas").hidden) $("vX").click()
+    cieCa()
     panelK()
   }
-  $("bJ").onclick = () => {
+  // la cámara se abre al lado de la lista de puntos de vista
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest("[data-cam]")) return
     kp = kp === "c" ? "" : "c"
-    if (!$("capas").hidden) $("vX").click()
     panelK()
-  }
+  })
   $("vX").addEventListener("click", () => {
-    if (!$("capas").hidden && kp) {
+    if (!$("capas").hidden && kp && innerWidth <= 820) {
       kp = ""
       panelK()
     }
@@ -11807,11 +12266,11 @@
   pinta = function () {
     pinB()
     if (!esc3) bruj()
-    $("bJ").hidden = !esc3 || cv != null
   }
   panelK()
   lisE3()
   bruj()
+  pintQ()
   // ===== asignación: una superficie puede pasar a otro espacio del programa. Resta del que tenía y suma en el nuevo
   const opcAs = (e, todos) =>
     PR.p
@@ -12001,7 +12460,7 @@
             p = g.querySelector(".gp"),
             o = p.hidden
           if (o) {
-            if (!$("capas").hidden) $("vX").click()
+            cieCa()
             if (kp) {
               kp = ""
               panelK()
@@ -12060,7 +12519,7 @@
         oc_($("gE"), esc3)
         oc_($("gI").parentNode, !esc3)
         oc_($("gV").parentNode, esc3)
-        pon("gI", esc3 && maqB() ? "Maqueta" : "Rayos X")
+        pon("gI", ESV.find((x) => x[1] === estiV())[2])
       }
     new MutationObserver(sin).observe(bv, { subtree: true, attributes: true, attributeFilter: ["class", "hidden"] })
     sin()
@@ -13116,7 +13575,7 @@
       panelC()
       arma3()
     }
-    if (!$("capas").hidden) $("vX").click()
+    cieCa()
     elegir(null)
     arma3()
     gC = { p: [], ...o }
@@ -13977,9 +14436,28 @@
       if (esc3) dos()
       ir[k]()
     }
+  const ponMe = () => {
+    document.body.classList.toggle("sm", !!UI.sm)
+    $("oM").ariaPressed = String(!UI.sm)
+    $("oM").title = UI.sm ? "Mostrar las mesas" : "Ocultar las mesas"
+  }
+  $("oM").onclick = () => {
+    UI.sm = !UI.sm
+    guardaUI()
+    ponMe()
+  }
+  ponMe()
   $("zi").parentNode.dataset.z = 1
+  function cieCa() {
+    if (!UI.cf && !$("capas").hidden) $("vX").click()
+  }
+  for (const i of ["svg", "tresd"]) $(i).addEventListener("pointerdown", cieCa, true)
   $("vX").onclick = () => {
     const o = $("capas").hidden
+    if (!o && UI.cf) {
+      delete UI.cf
+      guardaUI()
+    }
     $("capas").hidden = !o
     $("vX").ariaExpanded = o
     if (o) capas()
@@ -14005,7 +14483,7 @@
   addEventListener("keydown", (e) => {
     if (e.key === "Escape" && !document.querySelector("dialog[open]")) {
       if (dib) finDib()
-      else if (!$("capas").hidden) $("vX").click()
+      else if (!$("capas").hidden && !UI.cf) $("vX").click()
       else elegir(null)
     }
     if (e.key === "Enter" && dib && !e.target.closest("button")) terminar()
@@ -14644,6 +15122,7 @@
     const b = $("esc").getBoundingClientRect()
     W = b.width || 800
     A = b.height || 600
+    document.body.style.setProperty("--eh", b.top + "px")
     document.body.style.setProperty("--ft", $("pr").getBoundingClientRect().bottom + "px")
   }
   let ok = false
@@ -14673,4 +15152,5 @@
     }
   })
   obs.observe($("esc"))
+  if (UI.cf && innerWidth > 820) $("vX").click()
 }
