@@ -154,6 +154,9 @@
   const pz = (k) => P.find((p) => p.k === k),
     puesto = (e) => P.reduce((a, p) => a + (p.e === e ? p.m : 0), 0),
     queda = (e) => Math.max(0, +(E[e].m - puesto(e)).toFixed(4)),
+    // se puede poner más que lo que pide el programa: cuánto se pasa cada espacio
+    demas = (e) => Math.max(0, +(puesto(e) - E[e].m).toFixed(4)),
+    LIB = 1e6,
     junto = (s) => AB.includes(s.id),
     abierto = (u) => AB.includes(u) && !SU[u].se,
     // las unidades de un sector: él mismo si está junto, o sus subsectores
@@ -164,6 +167,8 @@
         j = ab.includes(e.u.s.id)
       return e.se ? j : !j && ab.includes(e.u.id) === !!e.f
     }
+  const sinAs = () => lista().reduce((a, e) => a + queda(e), 0),
+    deMas = () => lista().reduce((a, e) => a + demas(e), 0)
   const enMesa = () => P.reduce((a, p) => a + p.m, 0),
     lista = () => PR.p.flatMap((s) => uds(s).flatMap((u) => (abierto(u.id) ? u.f.map((f) => f[2]) : [u.id])))
   let RC = {}, // recorridos: dónde está cada paso y qué se confirmó
@@ -223,11 +228,11 @@
       adel = []
     }
   let tA
-  const avisar = (t) => {
+  const avisar = (t, d) => {
     $("aviso").textContent = t
     $("aviso").classList.add("ver")
     clearTimeout(tA)
-    tA = setTimeout(() => $("aviso").classList.remove("ver"), 3000)
+    tA = setTimeout(() => $("aviso").classList.remove("ver"), d || 3000)
   }
   function inicial() {
     RC = {}
@@ -346,7 +351,7 @@
   function cantidad(p, m) {
     const o = E[p.e],
       otra = comp !== "aux" && pz(+comp),
-      bol = otra ? otra.m - o.min : queda(p.e),
+      bol = otra ? otra.m - o.min : LIB,
       t = Math.max(Math.min(o.min, p.m), Math.min(p.m + Math.max(0, bol), m)),
       v = r2(t),
       d = +(v - p.m).toFixed(4)
@@ -713,8 +718,8 @@
     $("cab").hidden = !"PA".includes(pest)
     document.body.classList.toggle("tabla", pest === "T" && modo === "ed")
     const en = enMesa()
-    $("cu").textContent = `Quedan ${n0.format(TOT - en)} m² de ${n0.format(TOT)}.`
-    $("est").textContent = modo === "ed" ? `${nom(nl)}: ${n0.format(P.reduce((a, p) => a + (lp(p) === nl ? p.m : 0), 0))} m². Manzana: ${n0.format(G.area)} m².` : "En estudio"
+    $("cu").textContent = `Quedan ${n0.format(sinAs())} m² de ${n0.format(TOT)}.`
+    $("est").textContent = modo === "ed" ? `${nom(nl)}: ${n0.format(P.reduce((a, p) => a + (lp(p) === nl ? p.m : 0), 0))} m². Manzana: ${n0.format(G.area)} m².${PLZ1.total ? ` Público: ${n0.format(P.reduce((a, p) => a + (enEst(p) ? pubN(p) : 0), 0))} de ${n0.format(PLZ1.total)}.` : ""}` : "En estudio"
     if (pest !== "P") return pest === "Y" ? panelY() : pest === "X" ? panelX() : pest === "T" ? panelT() : pest === "A" ? panelA() : pest === "U" ? panelU() : pest === "R" ? panelR() : panelQ()
     const fs = $("sec").value,
       q = $("q")
@@ -745,8 +750,25 @@
       if (suel.length) h += `<div><h3>${esc(s.n)}${junto(s) ? `<button data-sp="${s.id}">Separar</button>` : s.u.length > 1 && !s.u.some((u) => u.id === CAMPO) ? `<button data-js="${s.id}" title="Llevar todo el sector como una sola masa">Juntar</button>` : ""}</h3><div class="cj">${suel.join("")}</div></div>`
       h += ab
     }
-    $("ban").innerHTML = h || "<p>No queda nada para mostrar acá.</p>"
+    const v = lista().filter((e) => (!fs || E[e].u.s.id === fs) && e !== CANCHA && queda(e) <= 0.005 && (!q || nor(E[e].n + " " + E[e].u.n + " " + E[e].u.s.n).includes(q))),
+      mas = v.filter((e) => demas(e) > 0.005).sort((a, b) => demas(b) - demas(a)),
+      ya = v.filter((e) => demas(e) <= 0.005)
+    $("ban").innerHTML =
+      (mas.length ? `<div class="mas"><h3>Se pasan del programa</h3>${mas.map((e) => `<button data-hm="${e}" title="Ver sus piezas">${chip(e)}<span>${esc(E[e].n)}<small>${n0.format(puesto(e))} de ${n0.format(E[e].m)} m²</small></span><b>+${n2(demas(e))} m²</b></button>`).join("")}</div>` : "") +
+      (h || "<p>No queda nada sin asignar acá.</p>") +
+      (ya.length || mas.length
+        ? `<details class="ya"${UI.ya ? " open" : ""}><summary>Ya completos (${ya.length + mas.length})</summary><p class="s">Llevá uno a la mesa para sumarle m² por encima del programa.</p><div class="cj">${[...mas, ...ya].map((e) => `<button class="b${sel === e ? " on" : ""}" data-e="${e}">${bola(e, E[e].m * 0.1)}<span>${esc(E[e].n)}</span><small>completo</small></button>`).join("")}</div></details>`
+        : "")
+    const de = $("ban").querySelector("details")
+    if (de)
+      de.ontoggle = () => {
+        UI.ya = de.open ? 1 : 0
+        guardaUI()
+      }
   }
+  // lo que entra si ya no queda nada: una décima parte de lo que pide el programa
+  const extra = (e) => r2(Math.max(E[e].min, E[e].m * 0.1)),
+    masTx = (e) => (demas(e) > 0.005 ? `<p class="mas">${esc(E[e].n)} se pasa <b>${n2(demas(e))} m²</b>: suma ${n2(puesto(e))} y el programa pide ${n2(E[e].m)}.</p>` : "")
   // ===== ficha
   function ficha() {
     const f = $("ficha"),
@@ -766,7 +788,8 @@
       cab = `<div class="ti"><h2>${esc(o.n)}</h2><button id="fX" aria-label="Cerrar">×</button></div><p class="s">${o.u.se ? "Sector completo" : esc(o.u.s.n) + (o.f ? " · " + esc(o.u.n) : "")}</p>`,
       sq = o.u.id === PR.sub ? '<button id="fS">Ver secuencia espacial</button>' : ""
     if (!p) {
-      const q = queda(e),
+      const q0 = queda(e),
+        q = q0 > 0.005 ? q0 : extra(e),
         m = toma && toma.e === e ? toma.m : q
       f.innerHTML =
         cab +
@@ -774,7 +797,7 @@
       toma = { e, m }
       const ac = () => {
         $("fm").textContent = n2(toma.m)
-        $("fq").textContent = toma.m < q - 0.005 ? `En la mesa auxiliar quedan ${n2(q - toma.m)} m².` : "Va entera."
+        $("fq").textContent = q0 <= 0.005 ? `Ya está todo asignado: estos m² quedan por encima del programa.` : toma.m < q - 0.005 ? `En la mesa auxiliar quedan ${n2(q - toma.m)} m².` : "Va entera."
       }
       ac()
       $("fr").oninput = (x) => {
@@ -792,7 +815,7 @@
         q = queda(e)
       if (comp !== "aux" && !he.some((x) => x.k === +comp)) comp = "aux"
       const ot = comp === "aux" ? null : pz(+comp),
-        tope = () => (ot ? p.m + ot.m - o.min : p.m + queda(e)),
+        tope = () => (ot ? p.m + ot.m - o.min : queda(e) > 1 ? p.m + queda(e) : p.m * 1.25),
         [a, b] = medio(p),
         med = medTx(p)
       f.innerHTML = ed
@@ -820,6 +843,8 @@
           $("fm").textContent = n2(p.m)
           if (document.activeElement !== $("iA")) $("iA").value = n2(p.m)
           $("iB").value = n2(ot ? ot.m : queda(e))
+          if ($("fmas")) $("fmas").innerHTML = masTx(e)
+          if ($("fpub")) $("fpub").innerHTML = pubTx(p)
           $("fr").value = p.m
           refMed(p)
         }
@@ -989,8 +1014,24 @@
     $("fX").onclick = () => elegir(null)
     if ($("fS")) $("fS").onclick = secuencia
   }
+  let exA = null
+  // avisa cuando algo empieza a pasarse o se pasa más que antes
+  function avisaMas() {
+    const id = typeof AL !== "undefined" ? AL.a : "",
+      m = Object.fromEntries(
+        lista()
+          .map((e) => [e, demas(e)])
+          .filter((x) => x[1] > 0.05),
+      )
+    if (exA && exA.id === id) {
+      const n = Object.keys(m).filter((e) => m[e] > (exA.m[e] || 0) + 0.05)
+      if (n.length) avisar(n.length === 1 ? `Te pasaste: ${E[n[0]].n} suma ${n0.format(puesto(n[0]))} m² y el programa pide ${n0.format(E[n[0]].m)} (+${n0.format(m[n[0]])}).` : `Te pasaste del programa en ${n.length} espacios.`, 6500)
+    }
+    exA = { id, m }
+  }
   function cambio() {
     guardar()
+    avisaMas()
     if (esc3) arma3()
     avisarCruces()
     auxiliar()
@@ -1035,7 +1076,7 @@
   function colocar(e, m, x, y) {
     if (esc3) dos()
     marca()
-    const p = { k: seq++, e, m: +Math.min(m, queda(e)).toFixed(4), f: "r", x, y, g: nA(-rv), w: PRO, l: nl }
+    const p = { k: seq++, e, m: +m.toFixed(4), f: "r", x, y, g: nA(-rv), w: PRO, l: nl }
     P.push(p)
     // sin abrir su ficha: la mesa auxiliar sigue a la vista con lo que falta
     sel = si = pa = xb = nodo = null
@@ -1506,7 +1547,7 @@
     if (!arr.on) {
       if (Math.hypot(e.clientX - arr.x, e.clientY - arr.y) < 8) return
       arr.on = true
-      arr.m = toma && toma.e === arr.e ? toma.m : queda(arr.e)
+      arr.m = toma && toma.e === arr.e ? toma.m : queda(arr.e) > 0.005 ? queda(arr.e) : extra(arr.e)
       try {
         arr.b.setPointerCapture(e.pointerId)
       } catch (x) {}
@@ -1541,6 +1582,15 @@
       b = e.target.closest("[data-e]")
     const js = e.target.closest("[data-js]"),
       sp = e.target.closest("[data-sp]")
+    const hm = e.target.closest("[data-hm]")
+    if (hm) {
+      const l = P.filter((p) => p.e === hm.dataset.hm)
+      if (l.length === 1) return elegir(l[0].k)
+      sel = si = pa = xb = null
+      ms.clear()
+      l.forEach((p) => ms.add(p.k))
+      return cambio()
+    }
     if (js) juntarS(js.dataset.js)
     else if (sp) separarS(sp.dataset.sp)
     else if (j) reunir(j.dataset.j)
@@ -1560,10 +1610,11 @@
           o.m,
           +puesto(e).toFixed(4),
           queda(e),
+          demas(e),
           p.length ? p.length + (p.length > 1 ? " piezas: " : " pieza: ") + p.map((x) => FO[x.f] + " en " + NV2(x).toLowerCase()).join(", ") : "En la mesa auxiliar",
         ]
       })
-  const TH = ["SECTOR", "SUB SECTOR", "FUNCIÓN", "SUP. TOTAL", "EN LA MESA DE TRABAJO", "EN LA MESA AUXILIAR", "FORMA Y NIVEL"]
+  const TH = ["SECTOR", "SUB SECTOR", "FUNCIÓN", "SUP. TOTAL", "EN LA MESA DE TRABAJO", "EN LA MESA AUXILIAR", "DE MÁS", "FORMA Y NIVEL"]
   let bajar = null
   ;(async () => {
     try {
@@ -1606,10 +1657,10 @@
       const X_ = await libro(),
         d = filas(),
         n = d.length,
-        su = (c) => ({ t: "n", f: `SUM(${c}2:${c}${n + 1})`, v: d.reduce((a, r) => a + r["ABCDEFG".indexOf(c)], 0) }),
-        w = X_.utils.aoa_to_sheet([TH, ...d, ["TOTAL", "", "", su("D"), su("E"), su("F"), ""]])
-      for (let i = 2; i <= n + 2; i++) for (const c of "DEF") if (w[c + i]) w[c + i].z = "#,##0.00"
-      w["!cols"] = [38, 40, 44, 13, 22, 20, 44].map((wch) => ({ wch }))
+        su = (c) => ({ t: "n", f: `SUM(${c}2:${c}${n + 1})`, v: d.reduce((a, r) => a + r["ABCDEFGH".indexOf(c)], 0) }),
+        w = X_.utils.aoa_to_sheet([TH, ...d, ["TOTAL", "", "", su("D"), su("E"), su("F"), su("G"), ""]])
+      for (let i = 2; i <= n + 2; i++) for (const c of "DEFG") if (w[c + i]) w[c + i].z = "#,##0.00"
+      w["!cols"] = [38, 40, 44, 13, 22, 20, 12, 44].map((wch) => ({ wch }))
       const b = X_.utils.book_new()
       X_.utils.book_append_sheet(b, w, "Mesa de trabajo")
       const wx = X_.utils.aoa_to_sheet([
@@ -1624,6 +1675,14 @@
       for (let i = 2; i <= np + 2; i++) for (const c of "FGHI") if (wp[c + i] && wp[c + i].t === "n") wp[c + i].z = "#,##0.00"
       wp["!cols"] = [38, 40, 44, 14, 14, 22, 14, 14, 20, 12, 16, 20, 12].map((wch) => ({ wch }))
       X_.utils.book_append_sheet(b, wp, "En la mesa")
+      const tb = tribunas(),
+        wt = X_.utils.aoa_to_sheet([["TRIBUNA", "NIVEL", "PIEZAS", "SUP. (m²)", "PÚBLICO"], ...tb.map((t) => [t.n, t.nv, t.l.length, r2(t.m), t.g]), ["TOTAL", "", "", { t: "n", f: `SUM(D2:D${tb.length + 1})`, v: tb.reduce((a, t) => a + t.m, 0) }, { t: "n", f: `SUM(E2:E${tb.length + 1})`, v: tb.reduce((a, t) => a + t.g, 0) }]])
+      for (let i = 2; i <= tb.length + 2; i++) {
+        if (wt["D" + i]) wt["D" + i].z = "#,##0.00"
+        if (wt["E" + i]) wt["E" + i].z = "#,##0"
+      }
+      wt["!cols"] = [34, 14, 9, 14, 12].map((wch) => ({ wch }))
+      if (tb.length) X_.utils.book_append_sheet(b, wt, "Público")
       await bajar.save({
         filename: "Mesa de trabajo CAU - " + act().n.replace(/[^\p{L}\d ._-]/gu, "") + ".xlsx",
         data: new Blob([X_.write(b, { type: "array", bookType: "xlsx" })], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }),
@@ -4056,7 +4115,7 @@
       cq = cz.some((c) => est(c[0]) === "q")
     return (
       cab +
-      `<p class="g"><span id="fm">${n2(p.m)}</span> m²</p>` +
+      `<p class="g"><span id="fm">${n2(p.m)}</span> m²</p><div id="fpub">${pubTx(p)}</div><div id="fmas">${masTx(p.e)}</div>` +
       (cq ? notaCruces(p, "q") : "") +
       acc(
         "pl",
@@ -4267,6 +4326,92 @@
         )
     linea = li0
   }
+  // ===== público: cuánta gente entra en cada grada
+  // PLZ1.e: lugares y m² por lugar de cada espacio con público, según el programa. Es privado: llega con los datos
+  const PLZ1 = (() => {
+      let e = {}
+      try {
+        const x = WEB ? window.CAU_DATOS.plazas : window.CAU_PLAZAS
+        e = (typeof x === "string" ? JSON.parse(x) : x) || {}
+      } catch (x) {}
+      const total = Object.entries(e).reduce((a, [k, v]) => a + (E[k] && v.g === 1 ? v.n : 0), 0)
+      return { e, total }
+    })(),
+    // lugares que pide el programa para un espacio, un subsector o un sector entero
+    pide = (e) => {
+      if (PLZ1.e[e]) return PLZ1.e[e].n
+      const o = E[e]
+      if (!o || o.f) return 0
+      return o.u.f.reduce((a, f) => a + pide(f[2]), 0)
+    },
+    enEst = (p) => {
+      const g = (e) => (PLZ1.e[e] ? PLZ1.e[e].g === 1 : !E[e].f && E[e].u.f.some((f) => g(f[2])))
+      return g(p.e)
+    }
+  // por los m² por lugar del programa
+  function pubM(p) {
+    return pide(p.e) ? Math.round((p.m * pide(p.e)) / E[p.e].m) : 0
+  }
+  // el que vale: contado en las filas si la grada las tiene; si no, el del programa
+  function pubN(p) {
+    return pubM(p)
+  }
+  function pubTx(p) {
+    if (!pide(p.e)) return ""
+    return `<p class="pub1"><b>${n0.format(pubN(p))}</b> personas<small>${n2(E[p.e].m / pide(p.e))} m² por lugar, según el programa</small></p>`
+  }
+  // cada tribuna con su nombre: de qué lado de la cancha está y qué bandeja es, de abajo hacia arriba
+  function tribunas() {
+    // si la cancha todavía no está puesta como pieza propia, vale su lugar actual
+    const q0 = G.cancha,
+      c = P.find((p) => p.e === CANCHA) || { f: "r", x: q0[0], y: q0[1], g: q0[4], w: q0[2] / q0[3], m: q0[2] * q0[3] }
+    const [hl, ha] = medio(c),
+      g = {}
+    for (const p of P) {
+      if (!enEst(p)) continue
+      let [u, v] = rot([p.x - c.x, p.y - c.y], [0, 0], -c.g)
+      if (/palco/i.test(E[p.e].n + E[p.e].u.n)) {
+        ;(g.Palcos = g.Palcos || []).push({ p, z: 0 })
+        continue
+      }
+      let a = hl,
+        b = ha
+      if (hl < ha) [u, v, a, b] = [-v, u, ha, hl]
+      // u hacia el este, v hacia el sur
+      const q = rot([1, 0], [0, 0], c.g + (hl < ha ? 90 : 0))
+      if (q[0] < 0) u = -u, v = -v
+      const h = Math.abs(v) > b,
+        w = Math.abs(u) > a,
+        n = h && w ? "Codo " + (v < 0 ? "nor" : "sur") + (v < 0 ? (u > 0 ? "este" : "oeste") : u > 0 ? "este" : "oeste") : h || (!w && Math.abs(v) / b > Math.abs(u) / a) ? (v < 0 ? "Norte" : "Sur") : u > 0 ? "Este" : "Oeste"
+      ;(g[n] = g[n] || []).push({ p, z: cota(lp(p)) + dzP(p) })
+    }
+    const O = ["Norte", "Codo noreste", "Este", "Codo sureste", "Sur", "Codo suroeste", "Oeste", "Codo noroeste", "Palcos"],
+      o = []
+    for (const n of O) {
+      if (!g[n]) continue
+      const l = g[n].sort((a, b) => a.z - b.z)
+      let b = 0,
+        z = -1e9
+      const m = []
+      for (const x of l) {
+        if (x.z > z + 2.5) m.push([]), b++
+        z = x.z
+        m[m.length - 1].push(x.p)
+      }
+      m.forEach((ps, i) =>
+        o.push({ id: n + i, o: O.indexOf(n) * 10 + i, n: n.replace("sureste", "sudeste").replace("suroeste", "sudoeste") + (m.length > 1 ? `, ${i + 1}ª bandeja` : ""), nv: [...new Set(ps.map((p) => noc(lp(p))))].join(", "), l: ps, m: ps.reduce((a, p) => a + p.m, 0), g: ps.reduce((a, p) => a + pubN(p), 0) }),
+      )
+    }
+    return o
+  }
+  function pubT() {
+    if (!PLZ1.total) return ""
+    const t = tribunas(),
+      n = t.reduce((a, x) => a + x.g, 0)
+    if (!t.length) return ""
+    const f = n - PLZ1.total
+    return `<details class="pubT"${UI.pb === 0 ? "" : " open"}><summary><b>${n0.format(n)}</b> personas en el estadio<small>${f < 0 ? `Faltan ${n0.format(-f)} para las ${n0.format(PLZ1.total)} del programa` : f ? `${n0.format(f)} más que las ${n0.format(PLZ1.total)} del programa` : "Lo que pide el programa"}</small></summary><table><tbody>${t.map((x) => `<tr><td><button data-tb="${x.l.map((p) => p.k)}">${esc(x.n)} <em>${esc(x.nv)}</em></button></td><td class="nu">${n0.format(x.g)}<small>${n0.format(x.m)} m²</small></td></tr>`).join("")}</tbody></table></details>`
+  }
   // ===== las dos mesas
   const mesa = () => ("PA".includes(pest) ? "a" : "t"),
     ult = { a: "P", t: "T" }
@@ -4281,9 +4426,9 @@
       $(i).classList.toggle("on", m === k)
       $(i).ariaSelected = m === k
     }
-    $("nA").textContent = n0.format(TOT - en) + " m² sin asignar"
-    $("nT").textContent = n0.format(en) + " m² asignados"
-    $("barra").style.width = (100 * en) / TOT + "%"
+    $("nA").textContent = n0.format(sinAs()) + " m² sin asignar"
+    $("nT").textContent = n0.format(en) + " m² asignados" + (deMas() > 0.5 ? `, ${n0.format(deMas())} de más` : "")
+    $("barra").style.width = Math.min(100, (100 * en) / TOT) + "%"
     $("aux").classList.toggle("mt", m === "t")
     for (const i of ["tP", "tA"]) $(i).hidden = !TODO && m !== "a"
     for (const i of ["tT", "tY", "tQ", "tX", "tU"]) $(i).hidden = !TODO && m !== "t"
@@ -4340,13 +4485,13 @@
       if (!ps.length) continue
       const so = hi && hi.t === "s" && hi.id === s.id,
         tot = ps.reduce((a, p) => a + p.m, 0)
-      h += `<tr class="ts${so ? " hi" : ""}"><th scope="row" colspan="${c3}"><button data-hi="s|${s.id}" aria-pressed="${!!so}">${esc(s.n)}</button></th><td class="nu">${n2(tot)}${tot < s.m - 0.01 ? `<small>de ${n2(s.m)}</small>` : "<small>completo</small>"}</td></tr>`
+      h += `<tr class="ts${so ? " hi" : ""}"><th scope="row" colspan="${c3}"><button data-hi="s|${s.id}" aria-pressed="${!!so}">${esc(s.n)}</button></th><td class="nu">${n2(tot)}${tot < s.m - 0.01 ? `<small>de ${n2(s.m)}</small>` : tot > s.m + 0.01 ? `<small class="mas">+${n2(tot - s.m)}</small>` : "<small>completo</small>"}</td></tr>`
       for (const u of uds(s)) {
         const pu = ps.filter((p) => E[p.e].u === u)
         if (!pu.length) continue
         const uo = hi && hi.t === "u" && hi.id === u.id
         if (abierto(u.id) || pu.length > 1)
-          h += `<tr class="tu${uo ? " hi" : ""}"><th scope="row" colspan="${c3}"><button data-hi="u|${u.id}" aria-pressed="${!!uo}">${esc(u.n)}</button></th><td class="nu">${n2(puestoU(u))}${puestoU(u) < u.m - 0.01 ? `<small>de ${n2(u.m)}</small>` : ""}</td></tr>`
+          h += `<tr class="tu${uo ? " hi" : ""}"><th scope="row" colspan="${c3}"><button data-hi="u|${u.id}" aria-pressed="${!!uo}">${esc(u.n)}</button></th><td class="nu">${n2(puestoU(u))}${puestoU(u) < u.m - 0.01 ? `<small>de ${n2(u.m)}</small>` : puestoU(u) > u.m + 0.01 ? `<small class="mas">+${n2(puestoU(u) - u.m)}</small>` : ""}</td></tr>`
         for (const e of abierto(u.id) ? u.f.map((f) => f[2]) : [u.id]) {
           const pe = pu.filter((p) => p.e === e)
           pe.forEach((p, i) => {
@@ -4356,11 +4501,31 @@
       }
     }
     $("ban").innerHTML =
+      pubT() +
       `<div class="ent tab">${hi ? `<div class="hb"><b>${esc(nomHi())}</b><span>${g.length === 1 ? "1 pieza" : g.length + " piezas"}, ${n2(g.reduce((a, p) => a + p.m, 0))} m²</span>${g.length ? `<button id="hA">Acercar</button><button id="hL">${lk ? "Desbloquear" : "Bloquear"}</button><button id="hT">${tv ? "Ocultar textos" : "Mostrar textos"}</button>` : ""}${g.length ? '<button id="hD">Devolver</button>' : ""}<button id="hQ">Quitar selección</button></div>` : ""}<table><thead><tr><th>Ya asignado</th><th>Nivel</th>${me ? '<th class="me">Medidas (m)</th>' : ""}<th class="nu">m²</th></tr></thead><tbody>${h || `<tr><td colspan="${c3 + 1}">Todavía no asignaste nada. Buscalo en la mesa auxiliar.</td></tr>`}</tbody><tfoot><tr><th colspan="${c3}">Total asignado</th><td class="nu">${n2(en)}<small>de ${n2(TOT)}</small></td></tr></tfoot></table>${h && !hi ? '<p class="s">Tocá un sector para verlo entero en el plano.</p>' : ""}<div class="fila"><button id="tD" ${bajar ? "" : "hidden"}>Descargar Excel</button><button id="tC">Copiar tabla</button>${P.some((p) => p.e !== CANCHA) ? '<button id="tR">Devolver todo</button>' : ""}</div></div>`
     const oye = (i, f) => {
       if ($(i)) $(i).onclick = f
     }
     oye("hA", acercarHi)
+    $("ban")
+      .querySelectorAll("[data-tb]")
+      .forEach(
+        (b) =>
+          (b.onclick = () => {
+            const l = b.dataset.tb.split(",").map(Number)
+            if (l.length === 1) return elegir(l[0])
+            sel = si = pa = xb = null
+            ms.clear()
+            l.forEach((k) => ms.add(k))
+            cambio()
+          }),
+      )
+    const dp = $("ban").querySelector(".pubT")
+    if (dp)
+      dp.ontoggle = () => {
+        UI.pb = dp.open ? 1 : 0
+        guardaUI()
+      }
     oye("hQ", () => resaltar(null))
     oye("hD", () => devolverVarias(g))
     oye("tR", () => devolverVarias(P))
@@ -4672,9 +4837,7 @@
     }
     const rc = unoO(b.RC || {}, m.RC || {}, r.RC || {})
     if (Object.keys(rc).length) o.RC = rc
-    // el programa manda: ningún espacio puede sumar más m² que los que tiene
-    const de = (g, k) => (g.P.find((p) => p.k === k) || {}).m,
-      mal = new Set()
+    const mal = new Set()
     // si uno juntó o separó un sector y el otro tocó sus partes, ese sector queda como en la base
     const mS = new Set(o.P.filter((p) => !vale(p, o.AB) && (E[p.e].se || o.AB.includes(E[p.e].u.s.id))).map((p) => E[p.e].u.s))
     for (const s of mS) {
@@ -4691,19 +4854,6 @@
       o.AB = o.AB.filter((x) => x !== u)
       if (ab) o.AB.push(u)
       o.P = o.P.filter((p) => E[p.e].u.id !== u || !!E[p.e].f === ab)
-    }
-    const s = {}
-    for (const p of o.P) s[p.e] = (s[p.e] || 0) + p.m
-    for (const e in s) {
-      let x = s[e] - E[e].m
-      if (x <= 0.01) continue
-      for (const p of [...o.P].filter((p) => p.e === e).sort((p, q) => Math.abs((de(m, q.k) || 0) - (de(r, q.k) || 0)) - Math.abs((de(m, p.k) || 0) - (de(r, p.k) || 0)))) {
-        const q = Math.min(x, p.m)
-        p.m = +(p.m - q).toFixed(4)
-        x -= q
-        if (x <= 0.005) break
-      }
-      o.P = o.P.filter((p) => p.m > 0.01)
     }
     // los niveles que usa alguien tienen que existir
     const lv = o.P.map((p) => p.l || 0)
@@ -8438,7 +8588,6 @@
       if (r < 0) return "forma"
     } else if (!li) {
       m = r4((arcK(a, nf) * ar2(p, f, r, nf)) / 2)
-      if (m > p.m + queda(p.e) + 0.005) return "m2"
       if (m < 0.1) return "forma"
     }
     conC(p, () => {
@@ -8509,7 +8658,7 @@
           const o = dims(p)[1 - i],
             m0 = p.m,
             c = p.f === "a" ? p.m / dims(p)[0] / dims(p)[1] : p.f === "e" ? PI / 4 : 1,
-            t = m0 + queda(p.e)
+            t = m0 + LIB
           let m = r4(c * v * o)
           if (m > t + 0.005) {
             m = r4(t)
@@ -8723,7 +8872,7 @@
     p.g = nA(angA(dib.p[1]) + (Math.sign(dib.sw || 1) * p.an) / 2)
     if (F) {
       const m = r4((arcK(p.an, p.nf) * ar2(p, F)) / 2)
-      p.m = Math.min(m, p.m + queda(p.e))
+      p.m = m
     }
     const R = rMed(p)
     p.x = C[0] + R * Math.cos(rad(p.g))
@@ -8831,7 +8980,7 @@
           m = r4((arcK(p.an, n) * ar2(p, R - p.ri, p.ri, n)) / 2)
         conC(p, () => {
           p.nf = n
-          if (p.fs && m <= p.m + queda(p.e) + 0.005) p.m = m
+          if (p.fs) p.m = m
         })
         cambio()
       }
@@ -9083,7 +9232,6 @@
       ar = p.f === "s",
       L = ar ? 0 : ejeV(p).L,
       m = r4(ar ? (arcK(p.an, p.nf) * ar2(n, D)) / 2 : D * L)
-    if (m > p.m + queda(p.e) + 0.005) return "m2"
     if (m < 0.1) return "forma"
     if (ar) {
       conC(p, () => {
@@ -9638,20 +9786,8 @@
   const guiaS = () => (guia ? `<path d="${cam(guia.q)}" fill="none" style="stroke:var(--link)" stroke-width="5" stroke-opacity=".75" stroke-linecap="round" ${NV} pointer-events="none"/>` : "")
   // ===== copiar y pegar masas y grupos en el mismo lugar
   async function pegaT(l, ls) {
-    const pm = l.filter((x) => x.T === "p"),
-      ne = {},
-      av = (x) => (ne[x.e] = ne[x.e] || [0, E[x.e] ? queda(x.e) : 0])
+    const pm = l.filter((x) => x.T === "p")
     if (pm.some((x) => !E[x.q.e] || !lista().includes(x.q.e))) return avisar("Ese espacio ahora está abierto en funciones: copiá sus partes.")
-    for (const x of pm) av(x.q)[0] += x.q.m * ls.length
-    const fa = Object.entries(ne).filter(([, v]) => v[0] > v[1] + 0.005)
-    let q = 0
-    if (fa.length) {
-      const [e, v] = fa[0],
-        r = fa.reduce((a, x) => a + x[1][1], 0)
-      if (r < 1 && l.length === pm.length) return avisar(`No quedan m² de ${E[e].n} en la mesa auxiliar. Achicá una pieza o dividila.`)
-      if (!(await preguntar("No alcanzan los m²", `De ${E[e].n} quedan ${n2(v[1])} m² y la copia usa ${n2(v[0])}. Se copia con lo que queda, más chica.`, "Copiar igual"))) return
-      q = 1
-    }
     marca()
     const u = []
     for (const L of ls)
@@ -9662,13 +9798,6 @@
         }
         const n = { ...JSON.parse(JSON.stringify(x.q)), k: seq++, l: L }
         delete n.lk
-        const d = queda(n.e)
-        if (d < 0.1) continue
-        if (d + 0.005 < n.m) {
-          const f = n.fm
-          conM(n, r4(d))
-          if (f === 2) n.fm = 0
-        } else if (Math.abs(d - n.m) < 0.006) n.m = d
         if (P.some((o) => o.e === n.e && lp(o) === L && Math.hypot(o.x - n.x, o.y - n.y) < 0.05)) {
           n.x += 3
           n.y += 3
@@ -11169,7 +11298,7 @@
       q[1] += k[1] * (Math.sqrt(m / PI) + 4)
     }
     marca()
-    const p = { k: seq++, e, m: +Math.min(m, queda(e)).toFixed(4), f: "c", x: q[0], y: q[1], g: 0, w: 1, l }
+    const p = { k: seq++, e, m: +m.toFixed(4), f: "c", x: q[0], y: q[1], g: 0, w: 1, l }
     P.push(p)
     nl = l
     sel = p.k
@@ -12577,9 +12706,18 @@
       })
       return fin(M)
     }
-    if (q < 1) {
-      ficha()
-      return avisar(`${E[e].n} ya tiene todos sus m² asignados.`)
+    {
+      const o = await elige("Se pasa de lo que pide el programa", `A ${E[e].n} le quedan ${n2(q)} m² y ${l.length > 1 ? "las piezas suman" : "la pieza tiene"} ${n2(M)}.`, [
+        ["t", "Asignar todo igual", `Queda con ${n2(M - q)} m² de más.`],
+        ...(q < 1 ? [] : [["p", "Asignar solo lo que entra", "Divide o achica para no pasarse."]]),
+        ["c", "Cancelar"],
+      ])
+      if (o === "c") return ficha()
+      if (o === "t") {
+        marca()
+        l.forEach((p) => (p.e = e))
+        return fin(M)
+      }
     }
     if (l.length === 1) {
       const p = l[0]
@@ -14369,7 +14507,10 @@
     }
     return {
       m: enMesa(),
-      q: TOT - enMesa(),
+      q: sinAs(),
+      de: deMas(),
+      gr: tribunas(),
+      pu: P.reduce((a, p) => a + (enEst(p) ? pubN(p) : 0), 0),
       pb: P.reduce((a, p) => a + (lp(p) === 0 ? p.m : 0), 0),
       nv: new Set(P.map(lp)).size,
       h: l.length ? Math.max(...l.map((x) => x.t)) : 0,
@@ -14388,8 +14529,24 @@
       fi("Altura máxima", a.h, b.h, (v) => n2(v) + " m", 2) +
       fi("Superficie asignada", a.m, b.m, m2) +
       fi("Sin asignar", a.q, b.q, m2) +
+      (a.de + b.de > 0.5 ? fi("De más", a.de, b.de, m2) : "") +
       fi("En planta baja", a.pb, b.pb, m2) +
       fi("Niveles ocupados", a.nv, b.nv, n0.format) +
+      (PLZ1.total && (a.pu || b.pu)
+        ? `</tbody><tbody><tr><th colspan="4" class="gr">Público del estadio</th></tr>` +
+          fi("Total", a.pu, b.pu, n0.format) +
+          fi("Contra el programa", a.pu - PLZ1.total, b.pu - PLZ1.total, (v) => (v > 0 ? "+" : "") + n0.format(v)) +
+          [...new Map([...a.gr, ...b.gr].map((t) => [t.id, t])).values()]
+            .sort((x, y) => x.o - y.o)
+            .map((t) => {
+              const u = a.gr.find((x) => x.id === t.id) || { m: 0, g: 0 },
+                v = b.gr.find((x) => x.id === t.id) || { m: 0, g: 0 },
+                c = (x) => (x.m ? `${n0.format(x.g)}<small>${n0.format(x.m)} m²</small>` : "—"),
+                d = v.g - u.g
+              return `<tr><th scope="row">${esc(t.n)}</th><td>${c(u)}</td><td>${c(v)}</td><td>${di(d)}<small>${di(v.m - u.m)} m²</small></td></tr>`
+            })
+            .join("")
+        : "") +
       `</tbody><tbody><tr><th colspan="4" class="gr">Por sector</th></tr>${sx.map((s) => fi(esc(s.n), a.se[s.id] || 0, b.se[s.id] || 0, m2)).join("")}</tbody></table><p class="s">La altura máxima es la cota más alta de lo que pusiste, medida desde ±0,00. No cuenta lo existente.</p>`
     $("cmX").onclick = () => setModo("ed")
     $("cmA").textContent = act().n
@@ -15340,7 +15497,7 @@
     const g = WEB ? null : localStorage.getItem("mesa-v1")
     if (g) {
       poner(g)
-      ok = P.every((p) => E[p.e] && p.m > 0 && vale(p, AB)) && lista().every((e) => puesto(e) <= E[e].m + 0.01)
+      ok = P.every((p) => E[p.e] && p.m > 0 && vale(p, AB))
     }
   } catch (e) {}
   if (!ok) inicial()
