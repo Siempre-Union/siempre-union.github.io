@@ -152,7 +152,8 @@
       return q && q.p.find((x) => x.k === pa)
     }
   const pz = (k) => P.find((p) => p.k === k),
-    puesto = (e) => P.reduce((a, p) => a + (p.e === e ? p.m : 0), 0),
+    // los vomitorios y pasillos de una grada se restan de su espacio y suman en las circulaciones
+    puesto = (e) => P.reduce((a, p) => a + (p.e === e ? p.m - (p.gr ? tbDesc(p) : 0) : p.gr && tbCi(p.e) === e ? tbDesc(p) : 0), 0),
     queda = (e) => Math.max(0, +(E[e].m - puesto(e)).toFixed(4)),
     // se puede poner más que lo que pide el programa: cuánto se pasa cada espacio
     demas = (e) => Math.max(0, +(puesto(e) - E[e].m).toFixed(4)),
@@ -590,14 +591,14 @@
         .map(([y, n]) => `<g class="der" transform="translate(${c} ${y}) rotate(${-g - rv})" pointer-events="none"><text y="${4.3 / z}" font-size="${12 / z}" style="fill:var(--red);font-weight:700">${n}</text></g>`)
         .join(""),
     manA = (p, h) => {
-      const R = rExt(p),
-        m = (p.ri + R) / 2,
-        L = p.fs || "",
+      const R = p.ce ? p.ri + ceD(p, 0) : rExt(p),
+        m = rMed(p),
+        L = p.ce ? "" : p.fs || "",
         z = V.z,
         t = rad(p.an) / 2,
         c = Math.cos(t) * m - m,
         s = Math.sin(t) * m
-      return `<circle cx="${-m}" cy="0" r="${p.ri}" fill="none" style="stroke:var(--red)" stroke-width="1.3" stroke-dasharray="4 5" ${NV} pointer-events="none"/><path d="M${-m} 0L${p.ri - m} 0" style="stroke:var(--red)" stroke-width="1.5" ${NV} pointer-events="none"/>${L.includes("r") ? "" : h(p.ri - m, 0, "ar", "Cambiar el radio")}${L.includes("f") ? "" : h(R - m, 0, "af", "Cambiar el fondo")}${L.includes("a") ? "" : h(c, s, "a1", "Mover solo este lado. Con Shift, los dos") + h(c, -s, "a2", "Mover solo este lado. Con Shift, los dos") + nu12(c, s, z, p.g)}`
+      return `<circle cx="${-m}" cy="0" r="${p.ri}" fill="none" style="stroke:var(--red)" stroke-width="1.3" stroke-dasharray="4 5" ${NV} pointer-events="none"/><path d="M${-m} 0L${p.ri - m} 0" style="stroke:var(--red)" stroke-width="1.5" ${NV} pointer-events="none"/>${L.includes("r") ? "" : h(p.ri - m, 0, "ar", "Cambiar el radio")}${L.includes("f") ? "" : h(R - m, 0, "af", "Cambiar el fondo")}${L.includes("a") ? "" : h(c, s, "a1", "Mover solo este lado. Con Shift, los dos") + h(c, -s, "a2", "Mover solo este lado. Con Shift, los dos") + nu12(c, s, z, p.g)}${p.ce ? `<circle cx="${p.ce.x - m}" cy="${p.ce.y}" r="${p.ce.r}" fill="none" style="stroke:var(--red)" stroke-width="1.3" stroke-dasharray="2 5" ${NV} pointer-events="none"/><path d="M${-m} 0L${p.ce.x - m} ${p.ce.y}" style="stroke:var(--red)" stroke-width="1.2" stroke-dasharray="2 4" ${NV} pointer-events="none"/>${h(p.ce.x - m, p.ce.y, "ax", "Mover el centro del borde exterior")}` : ""}`
     }
   function manijas() {
     const p = pz(sel)
@@ -621,6 +622,10 @@
       return
     }
     const h = (x, y, t, n) => `<g class="h" data-h="${t}" transform="translate(${x} ${y})"><title>${n}</title><circle class="z" r="${22 / z}"/><circle r="${8.5 / z}" ${NV}/></g>`
+    if (ab === "gr") {
+      $("hd").innerHTML = ""
+      return
+    }
     if (ab === "vo") {
       const f = perfil(p)
       if (p.vs) {
@@ -823,6 +828,7 @@
         : cab + `<p class="g">${n2(p.m)} m²</p><p class="s">${med}</p><p class="s">${nom(lp(p))}. ${volTx(p)}.</p><div class="fila">${sq}</div>`
       if (ed) {
         oyeVol(p)
+        tbOye(p)
         oyeGi()
         oyeA(p)
         oyeC("fC")
@@ -1882,7 +1888,7 @@
   function cruces(p) {
     if (p.e === CANCHA) return []
     const z0 = cota(lp(p)) + dzP(p),
-      k = [p.f, p.m, p.x, p.y, p.g, p.w, p.ri, p.an, p.nf, z0, p.pts && p.pts.join(), JSON.stringify([p.v, p.vs])].join("|")
+      k = [p.f, p.m, p.x, p.y, p.g, p.w, p.ri, p.an, p.nf, z0, p.pts && p.pts.join(), JSON.stringify([p.v, p.vs, p.ce, p.gr])].join("|")
     if (memo.has(k)) return memo.get(k)
     const q = cir3(p),
       pf = perfil(p, q),
@@ -3624,6 +3630,7 @@
     },
     NM = { r: ["Largo", "Ancho"], e: ["Diámetro mayor", "Diámetro menor"], a: ["Largo total", "Ancho total"] },
     medTx = (p) => {
+      if (p.ce) return `R ${n2(p.ri)} y ${n2(p.ce.r)} m, ${gr2(p.an)}°, fondo ${n2(ceD(p, -rad(p.an) / 2))} a ${n2(ceD(p, rad(p.an) / 2))} m`
       if (p.f === "s")
         return `R ${n2(p.ri)} m, ${gr2(p.an)}°, fondo ${
           p.vs
@@ -3996,6 +4003,7 @@
   // losa con el espesor hacia abajo (v.j): la línea de arranque es la cara de arriba, la que manda el ángulo.
   // mn: cuánto baja respecto de esa línea; en los demás casos, cero
   function perfil(p, q) {
+    if (p.gr && tbF(p)) return perfilG(p)
     const f = perfil0(p, q)
     if (f.v.t !== "l" || !f.v.j) return { ...f, mn: 0 }
     return { ...f, lo: (...m) => 2 * f.lo(...m) - f.hi(...m), hi: f.lo, b: f.s, mn: -f.a }
@@ -4029,6 +4037,7 @@
     else p.v = { t, ...(t === "l" ? { j: v.j ?? 1 } : {}), h: t === "l" ? 0.3 : v.t === "c" ? v.h : 0.5, a: v.a || 15, d: v.d ?? (d[1] > d[0] ? 0 : -90) }
   }
   function corte(p) {
+    if (vlm(p).t !== "r" && tbSolo(p)) return corteG(p)
     if (p.vs) return corteV(p)
     const f = perfil(p),
       v = f.v,
@@ -4132,7 +4141,7 @@
           )
         : "") +
       (p.e === CANCHA ? "" : acc("as", "Asignación", esc(E[p.e].n), panelAs(p))) +
-      (p.e === CANCHA ? "" : acc("vo", "Volumen", volTx(p), volumen(p))) +
+      (p.e === CANCHA ? "" : acc("vo", "Volumen", volTx(p), volumen(p)) + tbH(p)) +
       acc(
         "su",
         "Superficie",
@@ -4280,9 +4289,9 @@
   function masa(p, y, col, op, d, on) {
     const q = cir3(p),
       f = perfil(p, q),
-      ar = p.f === "s" || !!p.vs,
+      ar = p.f === "s" || !!p.vs || tbSolo(p),
       s = ar ? null : new T.Shape(q.map((m) => new T.Vector2(m[0], m[1]))),
-      g = p.vs ? geoV(p, y, f) : ar ? geoA(p, y, f) : new T.ExtrudeGeometry(s, { depth: 1, bevelEnabled: false })
+      g = tbSolo(p) ? tbGeo(p, y, f) : p.vs ? geoV(p, y, f) : ar ? geoA(p, y, f) : new T.ExtrudeGeometry(s, { depth: 1, bevelEnabled: false })
     if (!ar) g.rotateX(PI / 2)
     const a = g.attributes.position
     if (!ar)
@@ -4300,6 +4309,7 @@
     m.renderOrder = on ? -1 : 0
     m.userData = d
     gr.add(m)
+    if (tbOn(p)) tbLin(p, y, col, op)
     const r = [...q, q[0]]
     linea(
       r.map((m) => [m[0], m[1], y + f.hi(m[0], m[1])]),
@@ -4354,10 +4364,15 @@
   }
   // el que vale: contado en las filas si la grada las tiene; si no, el del programa
   function pubN(p) {
+    if (pide(p.e) && p.gr && tbOn(p)) {
+      const c = tbCuenta(p)
+      return tbF(p) ? c.n + c.na : Math.round(((p.m - c.ah) * pide(p.e)) / E[p.e].m)
+    }
     return pubM(p)
   }
   function pubTx(p) {
     if (!pide(p.e)) return ""
+    if (p.gr && tbF(p)) return `<p class="pub1"><b>${n0.format(pubN(p))}</b> personas, contadas en las filas<small>Por los ${n2(E[p.e].m / pide(p.e))} m² por lugar del programa serían ${n0.format(pubM(p))}.</small></p>`
     return `<p class="pub1"><b>${n0.format(pubN(p))}</b> personas<small>${n2(E[p.e].m / pide(p.e))} m² por lugar, según el programa</small></p>`
   }
   // cada tribuna con su nombre: de qué lado de la cancha está y qué bandeja es, de abajo hacia arriba
@@ -4493,7 +4508,9 @@
         if (abierto(u.id) || pu.length > 1)
           h += `<tr class="tu${uo ? " hi" : ""}"><th scope="row" colspan="${c3}"><button data-hi="u|${u.id}" aria-pressed="${!!uo}">${esc(u.n)}</button></th><td class="nu">${n2(puestoU(u))}${puestoU(u) < u.m - 0.01 ? `<small>de ${n2(u.m)}</small>` : puestoU(u) > u.m + 0.01 ? `<small class="mas">+${n2(puestoU(u) - u.m)}</small>` : ""}</td></tr>`
         for (const e of abierto(u.id) ? u.f.map((f) => f[2]) : [u.id]) {
-          const pe = pu.filter((p) => p.e === e)
+          const pe = pu.filter((p) => p.e === e),
+            dg = P.reduce((a, p) => a + (p.gr && tbCi(p.e) === e ? tbDesc(p) : 0), 0)
+          if (dg > 0.05) h += `<tr class="dg"><td colspan="${c3}">${esc(E[e].n)}<small>Vomitorios y pasillos, dentro de las gradas</small></td><td class="nu">${n2(dg)}</td></tr>`
           pe.forEach((p, i) => {
             h += `<tr class="${sel === p.k || ms.has(p.k) ? "se" : ""}"><td><button data-pk="${p.k}">${chip(e)}<span>${esc(E[e].n)}${pe.length > 1 ? ` <em>${i + 1} de ${pe.length}</em>` : ""}${p.lk ? " " + CAN(1) : ""}</span></button></td><td>${noc(lp(p))}</td>${me ? `<td class="me">${medTx(p).replace(/ m$/, "")}</td>` : ""}<td class="nu"><input data-m2="${p.k}" inputmode="decimal" aria-label="Metros cuadrados de ${esc(E[e].n)}" value="${n2(p.m)}">${pe.length === 1 && queda(e) > 0.005 ? `<small>de ${n2(E[e].m)}</small>` : ""}</td></tr>`
           })
@@ -7527,6 +7544,22 @@
         b = caja(q),
         h = Math.max(0.6, Math.min(3, (b[2] - b[0]) / (E[p.e].n.length * 0.75)))
       pol(pre(l) + "_MASAS", colE(p.e), q, { f: 0.8 })
+      if (tbOn(p) && es === "M") {
+        const a = tbPar(p),
+          tr = (t0, t1, s) => {
+            const n = a.ar && !a.nf ? Math.max(1, Math.ceil(((t1 - t0) * p.an) / 2)) : a.nf ? 4 * a.nf : 1
+            return Array.from({ length: n + 1 }, (_, i) => a.pt(t0 + ((t1 - t0) * i) / n, s))
+          }
+        for (const f of tbCuenta(p).fi) if (f.i) for (const [x, y] of f.l) lin(pre(l) + "_FILAS", "#8b8f9e", tr(x, y, f.s0), { w: 0.5 })
+        const pw = ((p.gr.ps && p.gr.ps.w) || 1.2) / 2
+        for (const t of tbPas(p)) {
+          const d = a.dir(t),
+            A2 = a.pt(t, 0),
+            D = a.D(t)
+          pol(pre(l) + "_PASILLOS", "#ffffff", [[-1, 0], [1, 0], [1, D], [-1, D]].map(([k, s]) => [A2[0] - d[1] * pw * k + d[0] * s, A2[1] + d[0] * pw * k + d[1] * s]), { f: 0.9 })
+        }
+        for (const v of tbVo(p)) pol(pre(l) + "_VOMITORIOS", "#ffffff", [...tr(v.t0, v.t1, v.s0), ...tr(v.t0, v.t1, v.s1).reverse()], { f: 1 })
+      }
       if (im && es !== "M") continue
       tx(pre(l) + "_TEXTOS", "#222222", [p.x, p.y - h * 0.2], E[p.e].n, h)
       tx(pre(l) + "_TEXTOS", "#222222", [p.x, p.y + h * 1.3], n2(p.m) + " m²", h * 0.8)
@@ -8534,7 +8567,7 @@
       return [p.x - r * Math.cos(g), p.y - r * Math.sin(g)]
     }
   const pasoA = (p) => {
-    const n = p.nf || Math.max(6, Math.ceil(p.an / 3))
+    const n = p.nf || Math.max(6, Math.ceil(p.an / (p.ce ? 1.5 : 3)))
     return Array.from({ length: n + 1 }, (_, i) => rad(-p.an / 2 + (p.an * i) / n))
   }
   const locA = (p) => {
@@ -8543,7 +8576,7 @@
       m = (r + R) / 2,
       a = pasoA(p),
       f = (q, s) => [s * Math.cos(q) - m, s * Math.sin(q)]
-    return [...a.map((q, i) => f(q, p.vs ? r + (R - r) * (1 + p.vs.q * (1 - (2 * i) / (a.length - 1))) : R)), ...(r > 0.01 ? [...a].reverse().map((q) => f(q, r)) : [f(0, 0)])]
+    return [...a.map((q, i) => f(q, p.ce ? r + ceD(p, q) : p.vs ? r + (R - r) * (1 + p.vs.q * (1 - (2 * i) / (a.length - 1))) : R)), ...(r > 0.01 ? [...a].reverse().map((q) => f(q, r)) : [f(0, 0)])]
   }
   const conC = (p, fn) => {
     const C = cenA(p),
@@ -8560,6 +8593,12 @@
   }
   // radio, apertura y fondo dependen de los m²: se cambia uno y se acomoda el que esté libre; si los otros están fijos, cambian los m²
   function ponArco(p, ch, v) {
+    if (p.ce)
+      return ceCon(p, () => {
+        if (ch === "r") p.ri = r4(Math.max(0, v))
+        if (ch === "a") p.an = Math.max(2, Math.min(359, v))
+        if (ch === "f") p.ce = { ...p.ce, r: r4(Math.hypot(p.ri + Math.max(0.3, v) - p.ce.x, p.ce.y)) }
+      })
     const L = p.fs || ""
     let r = p.ri,
       a = p.an,
@@ -8601,6 +8640,27 @@
   // apertura de un arco. lado 0: abren los dos; 1 o 2: se mueve solo ese y el otro queda quieto, con el mismo centro
   function ponApe(p, v, lado) {
     if (!lado) return ponArco(p, "a", v)
+    if (p.ce) {
+      // el otro lado y los dos centros quedan quietos
+      const s = lado === 1 ? 1 : -1,
+        C = cenA(p),
+        a = JSON.stringify(p),
+        W1 = rot([p.ce.x, p.ce.y], [0, 0], p.g),
+        fijo = p.g - (s * p.an) / 2
+      p.an = Math.max(2, Math.min(359, v))
+      p.g = nA(fijo + (s * p.an) / 2)
+      const c = rot(W1, [0, 0], -p.g)
+      p.ce = { ...p.ce, x: c[0], y: c[1] }
+      if (!ceOk(p)) {
+        Object.assign(p, JSON.parse(a))
+        return "forma"
+      }
+      p.m = r4(ceA(p))
+      const R = rMed(p)
+      p.x = C[0] + R * Math.cos(rad(p.g))
+      p.y = C[1] + R * Math.sin(rad(p.g))
+      return ""
+    }
     const s = lado === 1 ? 1 : -1,
       C = cenA(p),
       fijo = p.g - (s * p.an) / 2,
@@ -8709,7 +8769,8 @@
         if (Math.abs(an - u) > 180) an = u < 180 ? 2 : 359
         else I.al = an
       }
-      r = (p.fs || "").includes(la ? "a" : h[1]) ? "fija" : h === "ar" ? ponArco(p, "r", ro) : h === "af" ? ponArco(p, "f", ro - p.ri) : ponApe(p, an, I.sh ? 0 : la)
+      if (h === "ax") r = ceCon(p, () => (p.ce = { ...p.ce, x: r4(lx + R), y: r4(ly) }))
+      else r = (p.fs || "").includes(la ? "a" : h[1]) ? "fija" : h === "ar" ? ponArco(p, "r", ro) : h === "af" ? ponArco(p, "f", ro - p.ri) : ponApe(p, an, I.sh ? 0 : la)
     } else {
       const [a, b] = medio(p),
         sx = h.includes("R") ? 1 : h.includes("L") ? -1 : 0,
@@ -8743,6 +8804,22 @@
   }
   const conM0 = conM
   conM = function (p, m) {
+    if (p.f === "s" && p.ce) {
+      // con centro propio, los m² cambian con el radio exterior
+      let a = 0.1,
+        b = 2000
+      const c = { ...p.ce },
+        q = (r) => {
+          const n = { ...p, ce: { ...c, r } }
+          return ceOk(n) ? ceA(n) : 0
+        }
+      for (let i = 0; i < 60; i++) {
+        const k = (a + b) / 2
+        q(k) < m ? (a = k) : (b = k)
+      }
+      ceCon(p, () => (p.ce = { ...c, r: r4(b) }))
+      return
+    }
     if (p.f === "s") {
       const L = p.fs || ""
       return conC(p, () => {
@@ -8857,7 +8934,7 @@
     dib.pa = a
   }
   function piezaA() {
-    const p = { ...pz(dib.arc) },
+    const { ce: ce_, ...p } = pz(dib.arc),
       C = dib.p[0],
       r = Math.hypot(dib.p[1][0] - C[0], dib.p[1][1] - C[1]),
       F = p.f === "s" && (p.fs || "").includes("f") ? rExt(p) - p.ri : 0
@@ -8888,7 +8965,7 @@
         p = pz(dib.arc)
       marca()
       if (p.f !== "s") forma(p, "s")
-      for (const k of ["pv", "fm", "pts"]) delete p[k]
+      for (const k of ["pv", "fm", "pts", "ce"]) delete p[k]
       Object.assign(p, n)
       finDib()
       sel = p.k
@@ -8924,14 +9001,14 @@
   const medidasA = (p) => {
     const L = p.fs || "",
       c = (k, t, v) =>
-        `<div><label for="iS${k}">${t}<input id="iS${k}" data-sa="${k}" inputmode="decimal" value="${n2(v)}"></label><button data-sf="${k}" class="fj${L.includes(k) ? " on" : ""}" aria-pressed="${L.includes(k)}">${L.includes(k) ? "Fijo" : "Fijar"}</button></div>`
-    return `<button id="iSd" class="pri">Dibujar radio y apertura</button><div class="num n3">${c("r", "Radio interior (m)", p.ri)}${c("a", "Apertura (°)", p.an)}${c("f", "Fondo (m)", rExt(p) - p.ri)}</div><p class="s" style="margin-bottom:4px">Al escribir la apertura, se mueve</p><div class="seg" role="group" aria-label="Qué lado se mueve">${[[0, "Los dos"], [1, "Lado 1"], [2, "Lado 2"]].map(([k, n]) => `<button data-la="${k}" class="${(UI.la || 0) === k ? "on" : ""}" aria-pressed="${(UI.la || 0) === k}">${n}</button>`).join("")}</div><p class="s">En el plano, cada punto numerado mueve solo su lado. Con Shift, los dos.</p><label class="s" for="iSn">Caras</label><select id="iSn"><option value="0">Curvo</option>${Array.from(
+        `<div><label for="iS${k}">${t}<input id="iS${k}" data-sa="${k}" inputmode="decimal" value="${n2(v)}"></label>${p.ce ? "" : `<button data-sf="${k}" class="fj${L.includes(k) ? " on" : ""}" aria-pressed="${L.includes(k)}">${L.includes(k) ? "Fijo" : "Fijar"}</button>`}</div>`
+    return `<button id="iSd" class="pri">Dibujar radio y apertura</button><div class="num n3">${c("r", "Radio interior (m)", p.ri)}${c("a", "Apertura (°)", p.an)}${c("f", p.ce ? "Fondo al medio (m)" : "Fondo (m)", p.ce ? ceD(p, 0) : rExt(p) - p.ri)}</div><p class="s" style="margin-bottom:4px">Al escribir la apertura, se mueve</p><div class="seg" role="group" aria-label="Qué lado se mueve">${[[0, "Los dos"], [1, "Lado 1"], [2, "Lado 2"]].map(([k, n]) => `<button data-la="${k}" class="${(UI.la || 0) === k ? "on" : ""}" aria-pressed="${(UI.la || 0) === k}">${n}</button>`).join("")}</div><p class="s">En el plano, cada punto numerado mueve solo su lado. Con Shift, los dos.</p><label class="s" for="iSn">Caras</label><select id="iSn"><option value="0">Curvo</option>${Array.from(
       { length: 12 },
       (_, i) => i + 1,
     )
       .filter((n) => p.an / n <= 120)
       .map((n) => `<option value="${n}" ${p.nf === n ? "selected" : ""}>${n === 1 ? "1 cara plana" : n + " caras planas"}</option>`)
-      .join("")}</select><p class="s">El perfil es el de Volumen y gira alrededor del centro. Los m² no cambian, salvo que fijes las otras dos medidas.</p>`
+      .join("")}</select>${ceH(p)}<p class="s">El perfil es el de Volumen y gira alrededor del centro. ${p.ce ? "" : "Los m² no cambian, salvo que fijes las otras dos medidas."}</p>`
   }
   function oyeA(p) {
     if (p.f !== "s") return
@@ -8940,6 +9017,7 @@
         if (r) avisar(AVF[r])
       }
     if ($("iSd")) $("iSd").onclick = () => empezarA(p)
+    ceOye(p)
     f.querySelectorAll("[data-la]").forEach(
       (b) =>
         (b.onclick = () => {
@@ -8975,8 +9053,12 @@
     if ($("iSn"))
       $("iSn").onchange = (e) => {
         marca()
-        const n = +e.target.value,
-          R = rExt(p),
+        const n = +e.target.value
+        if (p.ce) {
+          ceCon(p, () => (p.nf = n))
+          return cambio()
+        }
+        const R = rExt(p),
           m = r4((arcK(p.an, n) * ar2(p, R - p.ri, p.ri, n)) / 2)
         conC(p, () => {
           p.nf = n
@@ -9021,7 +9103,7 @@
   }
   function perfilA(p) {
     const v = vlm(p),
-      F = rExt(p) - p.ri,
+      F = p.ce ? tbDm(p) : rExt(p) - p.ri,
       C = cenA(p),
       t = Math.tan(rad(v.a)),
       d = (x, y, q) => {
@@ -9090,7 +9172,7 @@
             l = (r) => mu([r * Math.cos(g) - m, r * Math.sin(g)])
           return { d, a, h: d * Math.tan(rad(a)), b: l(p.ri), t: l(p.ri + d) }
         }
-      return [f(-1, D * (1 + q), a1), f(1, D * (1 - q), a2)]
+      return p.ce ? [f(-1, ceD(p, -rad(p.an) / 2), a1), f(1, ceD(p, rad(p.an) / 2), a1)] : [f(-1, D * (1 + q), a1), f(1, D * (1 - q), a2)]
     }
     if (p.f !== "r" || (!p.vs && v.t !== "r" && Math.abs((v.d || 0) / 90 - Math.round((v.d || 0) / 90)) > 0.01)) return null
     const e = p.vs ? ejeV(p) : ejeV({ ...p, vs: { q: 0, d: 0 } }),
@@ -9250,7 +9332,7 @@
     p.y = B[1] + o[1]
     return ""
   }
-  const puedeV = (p) => (p.f === "r" || p.f === "s") && p.e !== CANCHA,
+  const puedeV = (p) => (p.f === "r" || p.f === "s") && !p.ce && p.e !== CANCHA,
     igV = (p, H) => {
       const v = vlm(p)
       if (v.t === "r") return
@@ -9303,6 +9385,8 @@
   const forma1 = forma
   forma = function (p, f) {
     const a = p.vs
+    if (f !== "s") delete p.ce
+    if (f !== "r" && f !== "s") delete p.gr
     if (a && f !== "r" && f !== "s") delete p.vs
     if (a && f === "r" && p.f === "s") {
       forma1(p, f)
@@ -9372,6 +9456,7 @@
     if (ar && Math.abs(k - 1) > 1e-6) for (const z of [p, n]) z.m *= k
     p.m = r4(p.m)
     n.m = r4(T0 - p.m)
+    tbParte(p, n, 0, 0.5, 0.5, 1.00001)
     return n
   }
   // la pieza de al lado: su extremo más cercano a esta punta de la línea base
@@ -9719,7 +9804,7 @@
             R = rExt(p)
           for (const t of [-1, 1]) {
             const g = rad(p.g + (t * p.an) / 2)
-            const Q = p.vs ? p.ri + (R - p.ri) * (1 - t * p.vs.q) : R
+            const Q = p.ce ? p.ri + ceD(p, (t * rad(p.an)) / 2) : p.vs ? p.ri + (R - p.ri) * (1 - t * p.vs.q) : R
             add(
               [
                 [C[0] + p.ri * Math.cos(g), C[1] + p.ri * Math.sin(g)],
@@ -12623,7 +12708,7 @@
   const panelAs = (p) =>
     `<label class="s" for="fAs">Asignar esta superficie a</label><select id="fAs">${opcAs(p.e)}</select><p class="s">La pieza queda donde está, con la misma forma. Sus m² se restan de ${esc(E[p.e].n)} y se suman al que elijas.</p>`
   // parte de una pieza recta o curva: fracción t de la línea base, desde el extremo 1
-  const parteOk = (p) => (p.f === "s" ? !p.nf && !!extV(p) : p.f === "r" && !!extV(p))
+  const parteOk = (p) => (p.ce ? false : p.f === "s" ? !p.nf && !!extV(p) : p.f === "r" && !!extV(p))
   function parteT(p, m) {
     const v = vlm(p),
       va = !!p.vs
@@ -12686,6 +12771,7 @@
     }
     n.m = r4(m)
     p.m = r4(T0 - m)
+    tbParte(p, n, t, 1, 0, t)
     return n
   }
   async function reasigna(ks, e) {
@@ -13281,7 +13367,7 @@
       }
       return r
     }
-    if (p.f === "s" && h[0] === "a" && h !== "a1" && h !== "a2") {
+    if (p.f === "s" && h[0] === "a" && h !== "a1" && h !== "a2" && h !== "ax") {
       const C = G0.C,
         v = pt2(C, m),
         R = lar(v)
@@ -15485,6 +15571,1085 @@
     d.querySelectorAll("button").forEach((b) => (b.onclick = () => eligeR(b.dataset.rr)))
     $("ficha").append(d)
   }
+    // ===== gradas: una masa inclinada puede tener filas, vomitorios y pasillos (p.gr), y un arco puede tener otro centro para el borde exterior (p.ce)
+  // Todo es opcional: sin p.gr ni p.ce la pieza es la de siempre.
+  // Coordenadas de la grada: t va de 0 a 1 a lo largo (del lado 2 al lado 1), s son metros desde la línea de arranque hacia arriba de la pendiente
+  const tbM = new Map(),
+    tbK = (p) => [p.f, p.m, p.x, p.y, p.g, p.w, p.ri, p.an, p.nf, JSON.stringify([p.v, p.vs, p.ce, p.gr])].join("|"),
+    // guarda el resultado mientras la pieza no cambie
+    tbMe = (n, p, f, ex = "") => {
+      const k = n + ex + tbK(p)
+      let r = tbM.get(k)
+      if (r === undefined) {
+        if (tbM.size > 1500) tbM.clear()
+        r = f()
+        tbM.set(k, r)
+      }
+      return r
+    }
+  function tbPuede(p) {
+    const v = vlm(p)
+    if (p.e === CANCHA || v.t === "r" || (p.f !== "r" && p.f !== "s")) return false
+    return p.f === "s" || !!p.vs || Math.abs((v.d || 0) / 90 - Math.round((v.d || 0) / 90)) < 0.01
+  }
+  function tbOn(p) {
+    return !!p.gr && tbPuede(p)
+  }
+  const tbF = (p) => tbOn(p) && !!p.gr.f && !(p.f === "s" && vlm(p).ad && (p.vs || p.ce))
+  // fondo del arco con otro centro exterior, en la dirección q (radianes desde el eje de la pieza)
+  function ceD(p, q) {
+    const c = p.ce,
+      u = Math.cos(q) * c.x + Math.sin(q) * c.y,
+      d = u * u - c.x * c.x - c.y * c.y + c.r * c.r
+    return d < 0 ? NaN : u + Math.sqrt(d) - p.ri
+  }
+  const ceOk = (p) => {
+      for (let i = 0; i <= 24; i++) if (!(ceD(p, rad(p.an) * (i / 24 - 0.5)) > 0.2)) return false
+      return true
+    },
+    ceA = (p) => {
+      const a = rad(p.an),
+        r = (q) => p.ri + ceD(p, q)
+      let s = 0
+      if (p.nf) {
+        for (let i = 0; i < p.nf; i++) s += (Math.sin(a / p.nf) * (r(a * (i / p.nf - 0.5)) * r(a * ((i + 1) / p.nf - 0.5)) - p.ri * p.ri)) / 2
+        return s
+      }
+      const n = 64
+      for (let i = 0; i <= n; i++) s += (i && i < n ? (i % 2 ? 4 : 2) : 1) * (r(a * (i / n - 0.5)) ** 2 - p.ri * p.ri)
+      return (s * a) / n / 6
+    }
+  // cambia el arco de dos centros. El centro interior no se mueve; los m² son los que da la figura
+  function ceCon(p, fn) {
+    const a = JSON.stringify(p)
+    let r = ""
+    conC(p, () => {
+      fn()
+      if (!(p.ri >= 0) || !ceOk(p)) r = "forma"
+      else p.m = r4(ceA(p))
+      if (!(p.m > 0.1)) r = "forma"
+      if (r) for (const k of ["ri", "an", "m", "ce", "nf"]) p[k] = JSON.parse(a)[k]
+    })
+    return r
+  }
+  function cePon(p, si2) {
+    marca()
+    if (!si2) {
+      conC(p, () => {
+        delete p.ce
+      })
+      return cambio()
+    }
+    // arranca igual a lo que hay: el círculo que pasa por los tres puntos del borde exterior
+    const x = p.vs && extV(p),
+      F = rExt(p) - p.ri,
+      a = rad(p.an) / 2,
+      at = (q, d) => [(p.ri + d) * Math.cos(q), (p.ri + d) * Math.sin(q)]
+    let c = { r: p.ri + F, x: 0, y: 0 }
+    if (x && Math.abs(x[0].d - x[1].d) > 0.01) {
+      const [A2, B, C] = [at(-a, x[0].d), at(0, F), at(a, x[1].d)],
+        d = 2 * (A2[0] * (B[1] - C[1]) + B[0] * (C[1] - A2[1]) + C[0] * (A2[1] - B[1])),
+        q = (m) => m[0] * m[0] + m[1] * m[1]
+      if (Math.abs(d) > 1e-6) {
+        const X0 = (q(A2) * (B[1] - C[1]) + q(B) * (C[1] - A2[1]) + q(C) * (A2[1] - B[1])) / d,
+          Y0 = (q(A2) * (C[0] - B[0]) + q(B) * (A2[0] - C[0]) + q(C) * (B[0] - A2[0])) / d
+        c = { r: r4(Math.hypot(B[0] - X0, B[1] - Y0)), x: r4(X0), y: r4(Y0) }
+      }
+    }
+    if (p.vs) {
+      const n = { ...p, ce: c }
+      delete n.vs
+      if (!ceOk(n)) c = { r: p.ri + F, x: 0, y: 0 }
+    }
+    ceCon(p, () => {
+      delete p.vs
+      p.ce = c
+    })
+    cambio()
+  }
+  const ceTx = (p) => {
+    const d = [-0.5, 0, 0.5].map((t) => ceD(p, rad(p.an) * t))
+    return `Fondo: ${n2(d[0])} m en el lado 2, ${n2(d[1])} al medio y ${n2(d[2])} en el lado 1.`
+  }
+  function ceH(p) {
+    const s = !!p.ce
+    return (
+      `<p class="s ex0">Borde exterior</p><div class="seg" role="group" aria-label="Borde exterior"><button data-ce="0" class="${s ? "" : "on"}" aria-pressed="${!s}">Mismo centro</button><button data-ce="1" class="${s ? "on" : ""}" aria-pressed="${s}">Centro propio</button></div>` +
+      (s
+        ? `<div class="num n3"><label for="ceR">Radio exterior (m)<input id="ceR" inputmode="decimal" value="${n2(p.ce.r)}"></label><label for="ceX">Centro, hacia afuera (m)<input id="ceX" inputmode="decimal" value="${n2(p.ce.x)}"></label><label for="ceY">Centro, al costado (m)<input id="ceY" inputmode="decimal" value="${n2(p.ce.y)}"></label></div><p class="s">${ceTx(p)} La pendiente se cuenta desde el radio interior: donde hay más fondo, la grada llega más alto. Los m² son los que da esta figura.</p>`
+        : "")
+    )
+  }
+  function ceOye(p) {
+    const f = $("ficha")
+    f.querySelectorAll("[data-ce]").forEach((b) => (b.onclick = () => !!+b.dataset.ce !== !!p.ce && cePon(p, !!+b.dataset.ce)))
+    for (const [i, k] of [
+      ["ceR", "r"],
+      ["ceX", "x"],
+      ["ceY", "y"],
+    ])
+      if ($(i)) {
+        $(i).onfocus = (e) => e.target.select()
+        $(i).onkeydown = (e) => e.key === "Enter" && e.target.blur()
+        $(i).onchange = (e) => {
+          const v = num(e.target.value)
+          if (isFinite(v)) {
+            marca()
+            if (ceCon(p, () => (p.ce = { ...p.ce, [k]: v }))) avisar("Con esas medidas el borde exterior corta al interior.")
+          }
+          cambio()
+        }
+      }
+  }
+  // ---------- parámetros
+  function tbPar(p) {
+    return tbMe("par", p, () => {
+      const v = vlm(p)
+      if (p.f === "s") {
+        const C = cenA(p),
+          ri = p.ri,
+          F = rExt(p) - ri,
+          ad = !!v.ad,
+          nf = p.nf,
+          an = rad(p.an),
+          g0 = rad(p.g),
+          q = p.vs ? p.vs.q : 0,
+          D = (t) => (p.ce ? ceD(p, an * (t - 0.5)) : F * (1 + q * (1 - 2 * t))),
+          co = (t, r) => [C[0] + r * Math.cos(g0 + an * (t - 0.5)), C[1] + r * Math.sin(g0 + an * (t - 0.5))],
+          ra = (t, s) => (ad ? ri + D(t) - s : ri + s),
+          pt = (t, s) => {
+            if (!nf) return co(t, ra(t, s))
+            const j = Math.max(0, Math.min(nf - 1, Math.floor(t * nf + 1e-9))),
+              l = t * nf - j,
+              a = co(j / nf, ra(j / nf, s)),
+              b = co((j + 1) / nf, ra((j + 1) / nf, s))
+            return [a[0] + (b[0] - a[0]) * l, a[1] + (b[1] - a[1]) * l]
+          },
+          kf = nf ? Math.cos(an / nf / 2) : 1
+        return {
+          ar: 1,
+          C,
+          ad,
+          nf,
+          an,
+          kf,
+          uni: !p.ce && !q,
+          D: nf
+            ? (t) => {
+                const j = Math.max(0, Math.min(nf - 1, Math.floor(t * nf + 1e-9))),
+                  l = t * nf - j
+                return D(j / nf) * (1 - l) + D((j + 1) / nf) * l
+              }
+            : D,
+          pt,
+          r: (s) => (ad ? ri + F - s : ri + s),
+          lon: (s) => {
+            const r = Math.max(0.01, ad ? ri + F - s : ri + s)
+            return nf ? 2 * nf * r * Math.sin(an / nf / 2) : r * an
+          },
+          dir: (t) => {
+            const a = g0 + (nf ? an * ((Math.max(0, Math.min(nf - 1, Math.floor(t * nf + 1e-9))) + 0.5) / nf - 0.5) : an * (t - 0.5)),
+              k = ad ? -1 : 1
+            return [Math.cos(a) * k, Math.sin(a) * k]
+          },
+          inv: (x, y) => {
+            const a = nA(((Math.atan2(y - C[1], x - C[0]) - g0) * 180) / PI),
+              t = Math.max(0, Math.min(1, rad(a) / an + 0.5)),
+              h = Math.hypot(x - C[0], y - C[1])
+            let r = h
+            if (nf) {
+              const j = Math.max(0, Math.min(nf - 1, Math.floor(t * nf + 1e-9)))
+              r = (h * Math.cos(rad(a) - an * ((j + 0.5) / nf - 0.5))) / kf
+            }
+            return [t, ad ? ri + D(t) - r : r - ri]
+          },
+        }
+      }
+      const e = ejeV(p),
+        q = p.vs ? p.vs.q : 0,
+        g = p.g,
+        w = rot([e.u[0], e.u[1]], [0, 0], g)
+      return {
+        kf: 1,
+        uni: !q,
+        D: (t) => e.D * (1 + q * (1 - 2 * t)),
+        pt: (t, s) => {
+          const a = (t - 0.5) * e.L,
+            b = s - e.D / 2
+          return rot([p.x + e.w[0] * a + e.u[0] * b, p.y + e.w[1] * a + e.u[1] * b], [p.x, p.y], g)
+        },
+        lon: () => e.L,
+        dir: () => w,
+        inv: (x, y) => {
+          const l = rot([x, y], [p.x, p.y], -g),
+            X = l[0] - p.x,
+            Y0 = l[1] - p.y
+          return [Math.max(0, Math.min(1, (X * e.w[0] + Y0 * e.w[1]) / e.L + 0.5)), X * e.u[0] + Y0 * e.u[1] + e.D / 2]
+        },
+      }
+    })
+  }
+  const tbDm = (p) =>
+    tbMe("dm", p, () => {
+      const a = tbPar(p)
+      let m = 0
+      for (let i = 0; i <= 64; i++) m = Math.max(m, a.D(i / 64))
+      return m
+    })
+  // ---------- filas: cada una con su altura. La huella manda en planta; la contrahuella sale del ángulo
+  function tbFilas(p) {
+    return tbMe("fi", p, () => {
+      const g = p.gr,
+        v = vlm(p),
+        a = tbPar(p),
+        h = g.h || 0.8,
+        hr = h / a.kf,
+        D = tbDm(p),
+        c = hr * Math.tan(rad(v.a)),
+        n = Math.max(1, Math.floor(D / hr + 1e-3)),
+        re = Math.max(0, D - n * hr),
+        fo = a.uni && g.sb === "d" ? re : 0,
+        zs = tbAlt(p, n, c, hr, fo),
+        cM = Math.max(c, ...zs.map((z, i) => (i ? z - zs[i - 1] : 0))),
+        c1 = zs.length > 1 ? zs[1] - zs[0] : c,
+        e = v.t === "l" ? v.h / Math.cos(rad(v.a)) : v.h,
+        up = v.t === "l" ? (v.j ? 0 : c1 + e) : v.h,
+        R = []
+      if (fo > 0.01) R.push({ s0: 0, s1: fo, z: up })
+      for (let i = 0; i < n; i++) R.push({ s0: fo + i * hr, s1: fo + (i + 1) * hr, z: zs[i] + up, i })
+      if (re > 0.01 && !fo) {
+        if (a.uni) R[R.length - 1].s2 = D
+        else R.push({ s0: n * hr, s1: D, z: zs[n - 1] + (n > 1 ? zs[n - 1] - zs[n - 2] : c) + up })
+      }
+      const B = v.t === "c" ? null : [...R.map((r, j) => [r.s0, (j ? R[j - 1].z : R[0].z - c1) - e]), [D, R[R.length - 1].z - e]]
+      return {
+        h,
+        hr,
+        c,
+        c1,
+        cM,
+        n,
+        re,
+        fo,
+        e,
+        up,
+        R,
+        D,
+        Z: (s) => {
+          let r = R[0]
+          for (const x of R) if (s >= x.s0 - 1e-6) r = x
+          return r.z
+        },
+        B: (s) => {
+          if (!B) return 0
+          for (let j = 1; j < B.length; j++)
+            if (s <= B[j][0] || j === B.length - 1) {
+              const [s0, b0] = B[j - 1],
+                [s1, b1] = B[j]
+              return s1 - s0 < 1e-9 ? b1 : b0 + (b1 - b0) * Math.max(0, Math.min(1, (s - s0) / (s1 - s0)))
+            }
+          return 0
+        },
+      }
+    })
+  }
+  // altura de cada fila desde la primera
+  function tbAlt(p, n, c) {
+    return Array.from({ length: n }, (_, i) => i * c)
+  }
+  // el perfil que usan la ficha, los cruces y las medidas
+  function perfilG(p) {
+    const v = vlm(p),
+      a = tbPar(p),
+      f = tbFilas(p),
+      s = (x, y, q) => Math.max(0, Math.min(f.D, q != null ? q : a.inv(x, y)[1])),
+      d = a.dir(0.5),
+      z = f.R[f.R.length - 1].z
+    return { v, L: f.D, s: z - f.up, x: d[0], y: d[1], lo: (x, y, q) => f.B(s(x, y, q)), hi: (x, y, q) => f.Z(s(x, y, q) - 1e-4), a: f.c + f.e, b: z, mn: Math.min(0, f.B(0)) }
+  }
+  // ---------- vomitorios: el hueco en la grada y el paso hasta el nivel de abajo
+  function tbVo(p) {
+    if (!tbOn(p) || !p.gr.vo || !p.gr.vo.length) return []
+    const zb = cota(lp(p)) + dzP(p)
+    return tbMe(
+      "vo",
+      p,
+      () => {
+        const a = tbPar(p),
+          fi = tbF(p) ? tbFilas(p) : null,
+          f = perfil(p),
+          D = tbDm(p)
+        return p.gr.vo.map((o) => {
+          const w = o.w || 2.4,
+            hl = o.h || 2.2,
+            pe = o.p || 10
+          let s0, s1, zl
+          const L0 = a.lon(0)
+          if (fi) {
+            const F = fi.R.filter((r) => r.i != null),
+              i = Math.max(0, Math.min(F.length - 1, Math.round(((o.s || 0) - fi.fo) / fi.hr)))
+            s0 = F[i].s0
+            zl = F[i].z
+          } else s0 = Math.max(0, Math.min(D - 0.5, o.s || 0))
+          const me = Math.min(a.lon(s0), a.lon(D)) || L0,
+            m2 = Math.min(0.5, w / 2 / me),
+            tc = Math.max(m2, Math.min(1 - m2, o.u == null ? 0.5 : o.u)),
+            q = a.pt(tc, s0),
+            Dt = Math.min(a.D(tc - m2), a.D(tc), a.D(tc + m2)),
+            lo = (s) => {
+              const m = a.pt(tc, s)
+              return f.lo(m[0], m[1], s)
+            }
+          if (!fi) zl = f.hi(q[0], q[1], s0)
+          // el hueco sigue hasta que la cara de abajo deja la altura libre
+          s1 = Dt
+          if (vlm(p).t === "l") {
+            if (fi) {
+              const x = fi.R.find((r) => r.s0 > s0 + 1e-6 && fi.B(r.s0) >= zl + hl - 1e-6)
+              if (x) s1 = Math.min(Dt, x.s0)
+            } else for (let s = s0; s < Dt; s += 0.05) if (lo(s) >= zl + hl) { s1 = s; break }
+          }
+          s1 = Math.max(s0 + 0.3, s1)
+          const za = zb + zl
+          let nv = o.n
+          if (nv == null || nv < N[0] || nv > N[1]) {
+            nv = N[0]
+            for (let l = N[0]; l <= N[1]; l++) if (cota(l) <= za + 0.05) nv = l
+          }
+          const dz = za - cota(nv),
+            ad = Math.abs(dz),
+            de = Math.max(1.2, Math.min(1.5, s1 - s0)),
+            Lr = ad / (pe / 100),
+            nE = Math.max(1, Math.ceil(ad / 0.175 - 1e-6)),
+            nD = Math.max(0, Math.ceil(nE / 18) - 1),
+            Le = nE * 0.28 + nD * 1.5,
+            hay = Math.max(0, a.D(tc) - s0 - de),
+            ti = ad < 0.03 ? "l" : o.t === "r" || (o.t !== "e" && Lr <= hay + 0.02) ? "r" : "e",
+            la = ti === "l" ? 0 : ti === "r" ? Lr : Le
+          // recorrido del piso, desde la grada hacia atrás: [distancia, altura]
+          const pi = [[0, zl]]
+          if (ti === "l") pi.push([Math.max(de, a.D(tc) - s0), zl])
+          else {
+            pi.push([de, zl])
+            const k = dz > 0 ? -1 : 1
+            if (ti === "r") pi.push([de + Lr, zl - dz])
+            else {
+              let x = de,
+                z = zl
+              for (let i = 1; i <= nE; i++) {
+                z += (k * ad) / nE
+                pi.push([x, z])
+                x += 0.28
+                if (i % 18 === 0 && i < nE) x += 1.5
+                pi.push([x, z])
+              }
+            }
+            pi.push([de + la + 1.2, zl - dz])
+          }
+          return { o, w, hl, s0, s1, t0: tc - m2, t1: tc + m2, tc, zl, za, nv, dz, pe, Lr, Le, nE, hay, ti, la, pi, en: la <= hay + 0.02, ar: a.ar ? Math.abs((a.lon(s1) + a.lon(s0)) / 2) * 2 * m2 * (s1 - s0) : w * (s1 - s0) }
+        })
+      },
+      [zb, N, ...Array.from({ length: N[1] - N[0] + 1 }, (_, i) => cota(N[0] + i))].join(),
+    )
+  }
+  const voTx = (x) =>
+    x.ti === "l"
+      ? `Sale a nivel en ${noc(x.nv)}.`
+      : `${x.dz > 0 ? "Baja" : "Sube"} ${n2(Math.abs(x.dz))} m hasta ${noc(x.nv)}. ` +
+        (x.ti === "r" ? `Rampa de ${n2(x.Lr)} m al ${gr2(x.pe)} %` : `Escalera de ${x.nE} escalones y ${n2(x.Le)} m${x.o.t === "e" ? "" : `; la rampa al ${gr2(x.pe)} % pide ${n2(x.Lr)} m`}`) +
+        (x.en ? `. Entra debajo de la grada.` : `. Debajo de la grada hay ${n2(x.hay)} m: sobresale ${n2(x.la - x.hay)}.`)
+  // ---------- pasillos: se reparten solos y se alinean con los vomitorios
+  const tbW = (p) => p.gr.w || 0.5
+  function tbPas(p) {
+    if (!tbF(p)) return []
+    const ps = p.gr.ps || {}
+    if (ps.no) return []
+    if (ps.l) return ps.l
+    return tbMe(
+      "pa",
+      p,
+      () => {
+        const a = tbPar(p),
+          L = Math.max(a.lon(0), a.lon(tbDm(p))),
+          b = (ps.n || 28) * tbW(p),
+          w = ps.w || 1.2,
+          vo = tbVo(p)
+            .map((x) => x.tc * L)
+            .sort((x, y) => x - y)
+        if (!vo.length) {
+          const n = Math.ceil(L / (b + w) - 1e-6)
+          return Array.from({ length: n }, (_, k) => (k + 0.5) / n)
+        }
+        const o = [...vo],
+          pu = (e, k) => {
+            // desde el extremo hasta el primer pasillo solo se sale por un lado: la mitad de asientos
+            const n = Math.max(0, Math.ceil((e - w / 2 - b / 2) / (b + w) - 1e-6)),
+              u = e / (n + 0.5)
+            for (let i = 1; i <= n; i++) o.push(k > 0 ? vo[vo.length - 1] + u * i : vo[0] - u * i)
+          }
+        pu(vo[0], -1)
+        pu(L - vo[vo.length - 1], 1)
+        for (let i = 1; i < vo.length; i++) {
+          const d = vo[i] - vo[i - 1],
+            n = Math.max(1, Math.ceil((d - w) / b - 1e-6))
+          for (let j = 1; j < n; j++) o.push(vo[i - 1] + (d * j) / n)
+        }
+        return o.map((x) => x / L).sort((x, y) => x - y)
+      },
+      [N, cota(lp(p)), dzP(p)].join(),
+    )
+  }
+  // ---------- cuenta de lugares, fila por fila
+  function tbCuenta(p) {
+    return tbMe(
+      "cu",
+      p,
+      () => {
+        const a = tbPar(p),
+          vo = tbVo(p),
+          ah = vo.reduce((x, v) => x + v.ar, 0),
+          o = { n: 0, na: 0, fi: [], ml: 0, ah, ap: 0, ac: [], mx: 0 }
+        if (!tbF(p)) return o
+        const f = tbFilas(p),
+          w = tbW(p),
+          ps = (p.gr.ps && p.gr.ps.w) || 1.2,
+          pa = tbPas(p),
+          F = f.R.filter((r) => r.i != null),
+          ac = p.gr.ac && p.gr.ac.n > 0 ? { n: p.gr.ac.n, i: Math.max(0, Math.min(F.length - 1, (p.gr.ac.i || F.length) - 1)) } : null,
+          // tramos de la fila donde la huella entra completa
+          val = (s) => {
+            if (a.uni) return [[0, 1]]
+            const n = 240,
+              r = []
+            let d = null
+            const ok = (t) => a.D(t) >= s - 1e-3,
+              bus = (x, y) => {
+                const q = ok(x)
+                for (let k = 0; k < 24; k++) {
+                  const m = (x + y) / 2
+                  ok(m) === q ? (x = m) : (y = m)
+                }
+                return (x + y) / 2
+              }
+            for (let k = 0; k <= n; k++) {
+              const t = k / n
+              if (ok(t)) {
+                if (d == null) d = k ? bus((k - 1) / n, t) : 0
+              } else if (d != null) r.push([d, bus((k - 1) / n, t)]), (d = null)
+            }
+            if (d != null) r.push([d, 1])
+            return r
+          },
+          saca = (l, x, y) => l.flatMap(([u, v]) => (y <= u || x >= v ? [[u, v]] : [...(x > u ? [[u, x]] : []), ...(y < v ? [[y, v]] : [])]))
+        let q = null
+        for (const r of F) {
+          const L = a.lon(a.ad ? r.s1 : r.s0),
+            hw = ps / 2 / L
+          let l = val(r.s1)
+          for (const v of vo) if (v.s0 < r.s1 - 1e-3 && v.s1 > r.s0 + 1e-3) l = saca(l, v.t0, v.t1)
+          const l0 = l
+          for (const t of pa) {
+            const an = l.reduce((x, y) => x + y[1] - y[0], 0)
+            l = saca(l, t - hw, t + hw)
+            o.ap += (an - l.reduce((x, y) => x + y[1] - y[0], 0)) * a.lon((r.s0 + r.s1) / 2) * f.h
+          }
+          // cada lugar para silla de ruedas ocupa 0,90 m de ancho y dos filas de fondo
+          if (ac && (r.i === ac.i || r.i === ac.i + 1)) {
+            if (r.i === ac.i) {
+              let fa = ac.n
+              q = []
+              for (const [x, y] of l) {
+                const n = Math.min(fa, Math.floor(((y - x) * L) / 0.9 + 1e-6))
+                if (!n) continue
+                q.push({ t0: x, t1: x + (n * 0.9) / L, n, s0: r.s0, s1: Math.min(f.D, r.s0 + 2 * f.hr) })
+                fa -= n
+                if (!fa) break
+              }
+              o.ac = q
+              o.na = ac.n - fa
+              o.fal = fa
+            }
+            for (const x of q || []) l = saca(l, x.t0, x.t1)
+          }
+          const seg = []
+          let n = 0
+          for (const [x, y] of l) {
+            const k = Math.floor(((y - x) * L) / w + 1e-6)
+            if (k < 1) continue
+            const m = (((y - x) * L - k * w) / 2) / L
+            seg.push({ t0: x + m, t1: y - m, n: k })
+            o.mx = Math.max(o.mx, x > 1e-6 && y < 1 - 1e-6 ? k : k * 2)
+            n += k
+          }
+          o.n += n
+          o.ml += l0.reduce((x, y) => x + y[1] - y[0], 0) * L
+          o.fi.push({ i: r.i, z: r.z, s0: r.s0, s1: r.s1, l: l0, seg, n })
+        }
+        return o
+      },
+      [N, ...Array.from({ length: N[1] - N[0] + 1 }, (_, i) => cota(N[0] + i)), cota(lp(p)), dzP(p)].join(),
+    )
+  }
+  // m² que la grada le pasa a las circulaciones: huecos de vomitorios y pasillos
+  function tbDesc(p) {
+    if (!p.gr || !tbOn(p) || !tbCi(p.e)) return 0
+    const c = tbCuenta(p)
+    return r4(Math.min(p.m, c.ah + c.ap))
+  }
+  // dónde suman esos m²: las circulaciones horizontales de su mismo subsector
+  const tbCc = {}
+  function tbCi(e) {
+    if (e in tbCc) return tbCc[e]
+    const o = E[e]
+    let r = null
+    if (o && o.f && pide(e)) {
+      const l = o.u.f.filter((f) => /^Circulaciones horizontales/i.test(f[0])),
+        x = l.find((f) => /tribuna|palco/i.test(f[0])) || l[0]
+      r = x && x[2] !== e ? x[2] : null
+    }
+    return (tbCc[e] = r)
+  }
+  // ---------- superficie aprovechable debajo
+  function tbBajo(p, hm) {
+    const z0 = cota(lp(p)) + dzP(p),
+      a = tbPar(p),
+      f = perfil(p),
+      D = tbDm(p)
+    let l = N[0]
+    for (let i = N[0]; i <= N[1]; i++) if (cota(i) <= z0 + 0.5) l = i
+    if (vlm(p).t === "c") return { l, m: 0 }
+    let m = 0
+    const nt = a.ar ? 40 : 16,
+      ns = 120
+    for (let i = 0; i < nt; i++) {
+      const t = (i + 0.5) / nt,
+        dt = a.D(t)
+      for (let j = 0; j < ns; j++) {
+        const s = ((j + 0.5) / ns) * D
+        if (s > dt) break
+        const q = a.pt(t, s)
+        if (z0 + f.lo(q[0], q[1], s) - cota(l) >= hm) m += (a.lon(s) / nt) * (D / ns)
+      }
+    }
+    return { l, m }
+  }
+  // ---------- volumen: una malla cerrada con los escalones, los huecos y los pisos de los vomitorios
+  function tbSolo(p) {
+    return tbOn(p) || (p.f === "s" && !!p.ce)
+  }
+  function tbGeo(p, y, f) {
+    const a = tbPar(p),
+      fi = tbF(p) ? tbFilas(p) : null,
+      D = tbDm(p),
+      vo = tbVo(p),
+      V0 = [],
+      T3 = (...v) => v.forEach((q) => V0.push(q[0], q[2], q[1])),
+      gi = !!a.ad,
+      C4 = (A, B, C, E2) => (gi ? T3(A, C, B, A, E2, C) : T3(A, B, C, A, C, E2)),
+      S0 = fi ? [...fi.R.map((r) => r.s0), D] : [0, ...vo.flatMap((v) => [v.s0, v.s1]), D].sort((x, y) => x - y).filter((x, i, l) => !i || x - l[i - 1] > 1e-4),
+      ts = new Set(),
+      nT = a.nf ? a.nf : a.ar ? Math.max(8, Math.ceil(p.an / (p.ce ? 1.5 : 3))) : p.vs && !fi ? 16 : 1
+    for (let i = 0; i <= nT; i++) ts.add(i / nT)
+    for (const v of vo) ts.add(v.t0), ts.add(v.t1)
+    // donde una fila llega al borde de atrás
+    if (!a.uni)
+      for (const s of S0.slice(1, -1))
+        for (let i = 0; i < 48; i++) {
+          let x = i / 48,
+            z = (i + 1) / 48
+          const c = a.D(x) > s
+          if (a.D(z) > s === c) continue
+          for (let k = 0; k < 40; k++) {
+            const m = (x + z) / 2
+            a.D(m) > s === c ? (x = m) : (z = m)
+          }
+          ts.add((x + z) / 2)
+        }
+    const t = [...ts].sort((x, y) => x - y).filter((x, i, l) => !i || x - l[i - 1] > 1e-7),
+      nS = S0.length - 1,
+      hay = (i, j) => {
+        if (i < 0 || j < 0 || i >= t.length - 1 || j >= nS) return false
+        const m = (t[i] + t[i + 1]) / 2,
+          s = (S0[j] + S0[j + 1]) / 2
+        if (Math.max(a.D(t[i]), a.D(t[i + 1])) <= S0[j] + 1e-4) return false
+        return !vo.some((v) => m > v.t0 && m < v.t1 && s > v.s0 && s < v.s1)
+      },
+      es = (x, s, j) => {
+        const q = a.pt(x, s)
+        return [
+          [...q, y + (fi ? fi.B(s) : f.lo(q[0], q[1], s))],
+          [...q, y + (fi ? fi.R[j].z : f.hi(q[0], q[1], s))],
+        ]
+      }
+    for (let i = 0; i < t.length - 1; i++) {
+      const Da = a.D(t[i]),
+        Db = a.D(t[i + 1])
+      for (let j = 0; j < nS; j++) {
+        if (!hay(i, j)) continue
+        const s0 = S0[j],
+          s1 = S0[j + 1],
+          sa = Math.max(s0, Math.min(Da, s1)),
+          sb = Math.max(s0, Math.min(Db, s1)),
+          [a0, a1] = es(t[i], s0, j),
+          [b0, b1] = es(t[i], sa, j),
+          [c0, c1] = es(t[i + 1], sb, j),
+          [d0, d1] = es(t[i + 1], s0, j)
+        C4(a1, b1, c1, d1)
+        C4(a0, d0, c0, b0)
+        if (sa < s1 - 1e-5 || sb < s1 - 1e-5 || !hay(i, j + 1)) C4(b0, c0, c1, b1)
+        if (!hay(i, j - 1)) {
+          if (!(a.ar && !a.ad && a.r(s0) < 0.01)) C4(a0, a1, d1, d0)
+        } else if (fi && fi.R[j].z - fi.R[j - 1].z > 1e-5) {
+          const h = y + fi.R[j - 1].z
+          C4([a0[0], a0[1], h], a1, d1, [d0[0], d0[1], h])
+        }
+        if (!hay(i - 1, j)) C4(a0, b0, b1, a1)
+        if (!hay(i + 1, j)) C4(d0, d1, c1, c0)
+      }
+    }
+    // cuerpo recto: perfil de arriba [distancia, altura], ancho y espesor, desde un punto y en una dirección
+    const cuerpo = (o, d, w, l, e) => {
+      const n = [-d[1], d[0]],
+        q = (k, s, z) => [o[0] + d[0] * s + (n[0] * w * k) / 2, o[1] + d[1] * s + (n[1] * w * k) / 2, y + z],
+        g0 = gi
+      const C5 = (A, B, C, E2) => T3(A, B, C, A, C, E2)
+      const u = l.filter((x, i) => !i || x[0] - l[i - 1][0] > 1e-6 || Math.abs(x[1] - l[i - 1][1]) > 1e-6)
+      let ba = null
+      for (let i = 0; i < u.length - 1; i++) {
+        const [A, B] = [u[i], u[i + 1]]
+        if (B[0] - A[0] < 1e-6) continue
+        const a0 = q(-1, A[0], e(A, i)),
+          a1 = q(-1, A[0], A[1]),
+          b0 = q(-1, B[0], e(B, i)),
+          b1 = q(-1, B[0], B[1]),
+          c0 = q(1, B[0], e(B, i)),
+          c1 = q(1, B[0], B[1]),
+          d0 = q(1, A[0], e(A, i)),
+          d1 = q(1, A[0], A[1])
+        C5(a1, b1, c1, d1)
+        C5(a0, d0, c0, b0)
+        C5(b0, c0, c1, b1)
+        C5(a0, a1, d1, d0)
+        C5(a0, b0, b1, a1)
+        C5(d0, d1, c1, c0)
+        ba = B
+      }
+      return g0 && ba
+    }
+    for (const v of vo) cuerpo(a.pt(v.tc, v.s0), a.dir(v.tc), v.w, v.pi, (x) => x[1] - 0.2)
+    // en los pasillos cada fila lleva un escalón intermedio
+    if (fi) {
+      const w = (p.gr.ps && p.gr.ps.w) || 1.2,
+        F = fi.R.filter((r) => r.i != null)
+      for (const x of tbPas(p))
+        for (let i = 0; i < F.length - 1; i++) {
+          const r = F[i],
+            hw = w / 2 / a.lon(r.s0)
+          if (a.D(Math.max(0, x - hw)) < F[i + 1].s0 + 0.05 || a.D(Math.min(1, x + hw)) < F[i + 1].s0 + 0.05 || vo.some((v) => x + hw > v.t0 && x - hw < v.t1 && v.s0 < F[i + 1].s1 - 1e-3 && v.s1 > r.s0 + 1e-3)) continue
+          const m = fi.h / 2,
+            z = (F[i + 1].z - r.z) / 2
+          if (z < 0.02) continue
+          cuerpo(a.pt(x, r.s0), a.dir(x), w, [
+            [m, r.z + z],
+            [fi.h - 0.002, r.z + z],
+          ], () => r.z + 0.002)
+        }
+    }
+    const g = new T.BufferGeometry()
+    g.setAttribute("position", new T.BufferAttribute(new Float32Array(V0), 3))
+    g.computeVertexNormals()
+    return g
+  }
+  // aristas de los escalones y contorno de los huecos, para el 3D
+  function tbLin(p, y, col, op) {
+    const a = tbPar(p),
+      l = [],
+      li = (t0, t1, s, z) => {
+        const n = a.ar && !a.nf ? Math.max(1, Math.ceil(((t1 - t0) * p.an) / 4)) : a.nf || 1
+        let u = null
+        const x = [t0, ...Array.from({ length: n - 1 }, (_, i) => (a.nf ? (i + 1) / n : t0 + ((t1 - t0) * (i + 1)) / n)).filter((q) => q > t0 && q < t1), t1]
+        for (const t of x) {
+          const q = a.pt(t, s)
+          if (u) l.push(u[0], y + z, u[1], q[0], y + z, q[1])
+          u = q
+        }
+      }
+    if (tbF(p)) for (const f of tbCuenta(p).fi) for (const [x, z] of f.l) li(x, z, f.s0, f.z + 0.01)
+    if (!l.length) return
+    const g = new T.BufferGeometry()
+    g.setAttribute("position", new T.BufferAttribute(new Float32Array(l), 3))
+    gr.add(new T.LineSegments(g, new T.LineBasicMaterial({ color: col, transparent: true, opacity: Math.min(1, op * 1.3) })))
+  }
+  // ---------- planta
+  let tbS = null // vomitorio elegido: su lugar en la lista
+  function tbCam(p, t0, t1, s) {
+    const a = tbPar(p),
+      f = (q) => q[0].toFixed(3) + " " + q[1].toFixed(3)
+    if (!a.ar) return `M${f(a.pt(t0, s))}L${f(a.pt(t1, s))}`
+    if (!a.nf && (!a.ad || a.uni)) {
+      const r = a.r(s),
+        tm = (t0 + t1) / 2
+      return `M${f(a.pt(t0, s))}A${r} ${r} 0 0 1 ${f(a.pt(tm, s))}A${r} ${r} 0 0 1 ${f(a.pt(t1, s))}`
+    }
+    const l = [t0]
+    const n = a.nf || Math.ceil(p.an / 3)
+    for (let i = 1; i < n; i++) if (i / n > t0 && i / n < t1) l.push(i / n)
+    return "M" + [...l, t1].map((t) => f(a.pt(t, s))).join("L")
+  }
+  function tbPlanta() {
+    const g = $("grd"),
+      z = V.z
+    if (!g) return
+    if (CA.sd || esN || esc3 || z < 1.2) return void (g.innerHTML = "")
+    let h = ""
+    for (const p of P) {
+      if (lp(p) !== nl || !tbOn(p)) continue
+      const a = tbPar(p),
+        f = tbF(p) ? tbFilas(p) : null,
+        c = tbCuenta(p),
+        se = p.k === sel,
+        co = txE(p.e),
+        op = hi && !enHi(p) ? 0.25 : 1
+      h += `<g opacity="${op}">`
+      if (f) {
+        const paso = f.h * z,
+          w = tbW(p),
+          de = paso > 5
+        // de lejos se ve una fila de cada tantas, para que no se empaste
+        const cada = Math.max(1, Math.ceil(3.2 / paso))
+        h += `<path d="${c.fi
+          .filter((r) => r.i && r.i % cada === 0)
+          .flatMap((r) => r.l.map((x) => tbCam(p, x[0], x[1], r.s0)))
+          .join("")}" fill="none" stroke="${co}" stroke-opacity=".45" stroke-width="${de ? 1 : 0.7}" ${NV}/>`
+        if (de) {
+          const d = c.fi.flatMap((r) => r.seg.map((x) => tbCam(p, x.t0, x.t1, r.s0 + f.hr * 0.6))).join("")
+          h += p.gr.pa
+            ? `<path d="${c.fi.flatMap((r) => r.seg.map((x) => { const m = (x.t1 - x.t0) / x.n / 2; return tbCam(p, x.t0 + m, x.t1, r.s0 + f.hr * 0.5) })).join("")}" fill="none" stroke="${co}" stroke-opacity=".7" stroke-linecap="round" stroke-width="${Math.min(0.32, w * 0.7)}" stroke-dasharray="0.001 ${w - 0.001}"/>`
+            : `<path d="${d}" fill="none" stroke="${co}" stroke-opacity=".6" stroke-width="${Math.min(0.42, f.h * 0.52)}" stroke-dasharray="${w * 0.84} ${w * 0.16}" stroke-dashoffset="${-w * 0.08}"/>`
+        }
+        const pw = (p.gr.ps && p.gr.ps.w) || 1.2
+        tbPas(p).forEach((t, i) => {
+          const q = [a.pt(t, 0), a.pt(t, a.D(t))]
+          h += `<g class="tbP" ${se ? `data-pa="${i}"` : ""}><path d="${cam(q)}" stroke="var(--bg)" stroke-opacity=".9" stroke-width="${pw}"/>${se ? `<path d="${cam(q)}" stroke="transparent" stroke-width="${Math.max(pw, 14 / z)}"/>` : ""}</g>`
+        })
+        for (const x of c.ac) h += `<path d="${tbCam(p, x.t0, x.t1, (x.s0 + x.s1) / 2)}" fill="none" stroke="#1f6fd1" stroke-width="${(x.s1 - x.s0) * 0.72}" stroke-dasharray=".78 .12" stroke-dashoffset="-.06"/>`
+      }
+      tbVo(p).forEach((v, i) => {
+        const q = [a.pt(v.t0, v.s0), a.pt(v.t0, v.s1), a.pt(v.t1, v.s1), a.pt(v.t1, v.s0)],
+          d = a.dir(v.tc),
+          o = a.pt(v.tc, v.s0),
+          fin = v.pi[v.pi.length - 1][0],
+          n = [-d[1] * (v.w / 2), d[0] * (v.w / 2)],
+          su = se && tbS === i,
+          m = a.pt(v.tc, (v.s0 + v.s1) / 2)
+        h += `<g class="tbV" ${se ? `data-vo="${i}"` : ""}><path d="M${o[0] + n[0]} ${o[1] + n[1]}l${d[0] * fin} ${d[1] * fin}l${-2 * n[0]} ${-2 * n[1]}l${-d[0] * fin} ${-d[1] * fin}" fill="none" stroke="${su ? "var(--red)" : "var(--ink)"}" stroke-width="1.2" stroke-dasharray="5 4" ${NV} pointer-events="none"/><path d="${cam(q)}Z" style="fill:var(--bg);stroke:${su ? "var(--red)" : "var(--ink)"}" stroke-width="${su ? 3 : 1.8}" ${NV}/>${
+          v.w * z > 13 ? `<text transform="translate(${m[0]} ${m[1]}) rotate(${-rv})" y="${4 / z}" font-size="${11.5 / z}" text-anchor="middle" style="fill:var(--ink);font-weight:700;pointer-events:none">V${i + 1}</text>` : ""
+        }</g>`
+      })
+      h += "</g>"
+    }
+    g.innerHTML = h
+  }
+  {
+    const g = document.createElementNS(NS, "g")
+    g.id = "grd"
+    $("pz").after(g)
+    // arrastrar un vomitorio o un pasillo de la grada elegida
+    let d = null
+    $("svg").addEventListener(
+      "pointerdown",
+      (e) => {
+        const p = pz(sel),
+          // un vomitorio de la grada elegida gana sobre un corte o una guía que pase por encima
+          o = p && p.gr && !(e.target.closest && e.target.closest(".h")) && ((e.target.closest && e.target.closest("[data-vo],[data-pa]")) || document.elementsFromPoint(e.clientX, e.clientY).map((x) => x.closest("[data-vo]")).find(Boolean))
+        if (!o || e.button || !p || modo !== "ed" || dib || quieta(p)) return
+        e.stopPropagation()
+        d = { p, id: e.pointerId, v: o.dataset.vo != null ? +o.dataset.vo : -1, a: o.dataset.pa != null ? +o.dataset.pa : -1, x: e.clientX, y: e.clientY, mov: 0, ft: foto() }
+        if (d.v >= 0) {
+          tbS = d.v
+          ab = "gr"
+          ficha()
+          redib()
+        }
+        $("svg").setPointerCapture(e.pointerId)
+      },
+      true,
+    )
+    $("svg").addEventListener(
+      "pointermove",
+      (e) => {
+        if (!d || e.pointerId !== d.id) return
+        e.stopPropagation()
+        if (!d.mov && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 4) return
+        if (!d.mov) d.mov = 1
+        const [t, s] = tbPar(d.p).inv(...mun(...loc(e)))
+        if (d.v >= 0) {
+          const l = d.p.gr.vo.map((x) => ({ ...x })),
+            v = tbVo(d.p)[d.v]
+          l[d.v].u = +t.toFixed(5)
+          l[d.v].s = r2(Math.max(0, s - (v.s1 - v.s0) / 2))
+          d.p.gr = { ...d.p.gr, vo: l }
+        } else {
+          const l = [...tbPas(d.p)]
+          l[d.a] = +t.toFixed(5)
+          d.p.gr = { ...d.p.gr, ps: { ...d.p.gr.ps, l } }
+        }
+        redib()
+      },
+      true,
+    )
+    const fin = (e) => {
+      if (!d || e.pointerId !== d.id) return
+      e.stopPropagation()
+      const x = d
+      d = null
+      if (!x.mov) return
+      marca(x.ft)
+      if (x.a >= 0) x.p.gr.ps.l.sort((a, b) => a - b)
+      cambio()
+    }
+    for (const e of ["pointerup", "pointercancel"]) $("svg").addEventListener(e, fin, true)
+  }
+  const pinG = pinta
+  pinta = function () {
+    pinG()
+    tbPlanta()
+  }
+  // ---------- ficha
+  function tbTx(p) {
+    if (!tbOn(p)) return "Lisa"
+    const c = tbCuenta(p),
+      v = tbVo(p).length
+    return [tbF(p) ? `${c.fi.length} filas, ${n0.format(c.n + c.na)} lugares` : "Lisa", v ? v + (v > 1 ? " vomitorios" : " vomitorio") : ""].filter(Boolean).join(", ")
+  }
+  function tbH(p) {
+    if (p.e === CANCHA || (p.f !== "r" && p.f !== "s")) return ""
+    let h = ""
+    if (vlm(p).t === "r") h = `<p class="s">Las filas y los vomitorios van sobre una masa inclinada. Elegí Losa inclinada o Borde recto en Volumen.</p>`
+    else if (!tbPuede(p)) h = `<p class="s">La pendiente está girada en diagonal. Para poner filas tiene que subir hacia uno de los lados.</p><button id="gE" class="pri">Llevarla al lado más cercano</button>`
+    else {
+      const g = p.gr || {},
+        fi = tbF(p),
+        f = fi && tbFilas(p),
+        c = tbOn(p) ? tbCuenta(p) : null,
+        ps = g.ps || {},
+        c1 = (k, t, v, x = "") => `<label for="g_${k}">${t}<input id="g_${k}" data-g="${k}" inputmode="decimal" value="${v}" ${x}></label>`,
+        sg3 = (k, l, v) => `<div class="seg" role="group">${l.map(([a, n]) => `<button data-gs="${k}|${a}" class="${String(v) === String(a) ? "on" : ""}" aria-pressed="${String(v) === String(a)}">${n}</button>`).join("")}</div>`
+      h = sg3("f", [[0, "Lisa"], [1, "Con filas"]], fi ? 1 : 0)
+      if (p.f === "s" && vlm(p).ad && (p.vs || p.ce)) h += `<p class="s">Con el fondo distinto en cada lado, las filas necesitan que la grada suba hacia afuera.</p>`
+      if (fi) {
+        h +=
+          sg3("pa", [[0, "Sentados"], [1, "Parados"]], g.pa ? 1 : 0) +
+          `<div class="num n3">${c1("h", "Huella (m)", n2(f.h))}${c1("c", "Contrahuella (m)", (+f.c.toFixed(3)).toLocaleString("es-AR"))}${c1("a", "Ángulo (°)", gr2(vlm(p).a))}</div>` +
+          tbIsoH(p) +
+          `<div class="num">${c1("w", "Ancho por persona (m)", n2(tbW(p)))}</div>` +
+          `<p class="s">${c.fi.length} filas y ${n0.format(c.ml)} m de fila. ${f.re > 0.02 && tbPar(p).uni ? `Sobran ${n2(f.re)} m de fondo: ` : ""}</p>` +
+          (f.re > 0.02 && tbPar(p).uni ? sg3("sb", [["a", "Pasillo atrás"], ["d", "Pasillo adelante"]], g.sb === "d" ? "d" : "a") : "") +
+          (p.vs && Math.abs(p.vs.a - vlm(p).a) > 0.05 ? `<p class="s">Las filas van a nivel, así que toda la grada usa la inclinación del extremo 1.</p>` : "")
+      }
+      // vomitorios
+      h += `<h3 class="tbT">Vomitorios</h3>`
+      tbVo(p).forEach((v, i) => {
+        const o = v.o,
+          ab2 = tbS === i,
+          L = tbPar(p).lon(v.s0)
+        h += `<div class="tbO${ab2 ? " on" : ""}"><button data-gv="${i}" aria-expanded="${ab2}"><b>V${i + 1}</b><span>${n2(v.w)} m, ${v.ti === "l" ? "a nivel" : v.ti === "r" ? "rampa" : "escalera"} a ${noc(v.nv)}</span></button>${
+          ab2
+            ? `<div class="num">${c1(`vo.${i}.w`, "Ancho (m)", n2(v.w))}${c1(`vo.${i}.h`, "Altura libre (m)", n2(v.hl))}${c1(`vo.${i}.u`, "Desde el lado 2 (m)", n2(v.tc * L))}${fi ? c1(`vo.${i}.i`, "Sale en la fila", f.R.filter((r) => r.i != null && r.s0 <= v.s0 + 1e-4).length) : c1(`vo.${i}.s`, "Desde el borde bajo (m)", n2(v.s0))}</div><label class="s" for="g_nv">Llega al nivel</label><select id="g_nv" data-gn="${i}"><option value="">Automático (${noc(v.nv)})</option>${niveles(o.n == null ? null : o.n)}</select>${sg3(`vt${i}`, [["a", "Automático"], ["r", "Rampa"], ["e", "Escalera"]], o.t || "a")}<div class="num">${c1(`vo.${i}.p`, "Pendiente máxima (%)", gr2(v.pe))}</div><p class="s${v.en ? "" : " mas"}">${voTx(v)}</p><button data-gq="${i}">Quitar este vomitorio</button>`
+            : `<p class="s${v.en ? "" : " mas"}">${voTx(v)}</p>`
+        }</div>`
+      })
+      h += `<button id="gV+">Agregar vomitorio</button>`
+      if (fi) {
+        h +=
+          `<h3 class="tbT">Pasillos</h3>` +
+          sg3("pn", [[1, "Con pasillos"], [0, "Sin"]], ps.no ? 0 : 1) +
+          (ps.no
+            ? ""
+            : `<div class="num">${c1("ps.w", "Ancho (m)", n2(ps.w || 1.2))}${c1("ps.n", "Lugares entre pasillos", ps.n || 28)}</div><p class="s">${tbPas(p).length} pasillos${ps.l ? ", ubicados a mano." : ", repartidos solos y alineados con los vomitorios."} Arrastralos en la planta. El tramo más largo tiene ${n0.format(c.mx)} lugares${c.mx > (ps.n || 28) ? " (los que salen por un solo lado cuentan doble)" : ""}.</p>${ps.l ? '<button id="gPa">Repartir solos</button>' : ""}`) +
+          `<h3 class="tbT">Lugares para silla de ruedas</h3><div class="num">${c1("ac.n", "Cantidad", (g.ac && g.ac.n) || 0)}${c1("ac.i", "En la fila", (g.ac && g.ac.i) || c.fi.length - 1)}</div>${c.fal ? `<p class="s mas">Entran ${c.na}: en esa fila faltan ${c.fal}.</p>` : c.na ? `<p class="s">Cada uno ocupa 0,90 m y el fondo de dos filas.</p>` : ""}`
+      }
+      if (c && c.ah + c.ap > 0.05)
+        h += `<p class="s">${c.ah > 0.05 ? `Vomitorios: ${n2(c.ah)} m². ` : ""}${c.ap > 0.05 ? `Pasillos: ${n2(c.ap)} m². ` : ""}${tbCi(p.e) ? `Se restan de ${esc(E[p.e].n)} y suman en ${esc(E[tbCi(p.e)].n)}: quedan ${n2(p.m - tbDesc(p))} m² netos.` : "Ya están dentro de los m² de este espacio."}</p>`
+      if (vlm(p).t === "l") {
+        const hm = UI.hm || 2.4,
+          b = tbBajo(p, hm)
+        h += `<h3 class="tbT">Debajo de la grada</h3><div class="num">${c1("hm", "Altura libre mínima (m)", n2(hm))}</div><p class="s">${n0.format(b.m)} m² aprovechables sobre ${nom(b.l).toLowerCase()}, sin contar la estructura.</p>`
+      }
+    }
+    return acc("gr", "Grada", tbTx(p), h)
+  }
+  function tbIsoH() {
+    return ""
+  }
+  function tbOye(p) {
+    const f = $("ficha"),
+      con = (fn) => {
+        marca()
+        const g = JSON.parse(JSON.stringify(p.gr || {}))
+        fn(g)
+        if (!g.f && !(g.vo && g.vo.length)) delete p.gr
+        else p.gr = g
+        cambio()
+      }
+    if ($("gE"))
+      $("gE").onclick = () => {
+        marca()
+        const v = vlm(p)
+        p.v = { ...v, d: Math.round((v.d || 0) / 90) * 90 }
+        cambio()
+      }
+    f.querySelectorAll("[data-gs]").forEach(
+      (b) =>
+        (b.onclick = () => {
+          const [k, v] = b.dataset.gs.split("|")
+          con((g) => {
+            if (k === "f") +v ? (g.f = 1) : delete g.f
+            else if (k === "pa") {
+              +v ? (g.pa = 1) : delete g.pa
+              // medidas de arranque de cada caso, para no dejar a la gente parada con la huella de una butaca
+              if (+v && !g.h) g.h = 0.4
+              else if (!+v && g.h === 0.4) delete g.h
+            } else if (k === "sb") g.sb = v
+            else if (k === "pn") g.ps = { ...g.ps, no: +v ? undefined : 1 }
+            else if (k.startsWith("vt")) v === "a" ? delete g.vo[+k.slice(2)].t : (g.vo[+k.slice(2)].t = v)
+          })
+        }),
+    )
+    f.querySelectorAll("[data-gv]").forEach(
+      (b) =>
+        (b.onclick = () => {
+          tbS = tbS === +b.dataset.gv ? null : +b.dataset.gv
+          ficha()
+          redib()
+        }),
+    )
+    f.querySelectorAll("[data-gq]").forEach(
+      (b) =>
+        (b.onclick = () => {
+          tbS = null
+          con((g) => g.vo.splice(+b.dataset.gq, 1))
+        }),
+    )
+    if ($("gV+"))
+      $("gV+").onclick = () => {
+        // en el medio del tramo libre más largo
+        const l = [0, ...((p.gr && p.gr.vo) || []).map((x) => x.u), 1].sort((a, b) => a - b)
+        let u = 0.5,
+          m = 0
+        for (let i = 1; i < l.length; i++) if (l[i] - l[i - 1] > m + 1e-6) (m = l[i] - l[i - 1]), (u = (l[i] + l[i - 1]) / 2)
+        tbS = ((p.gr && p.gr.vo) || []).length
+        con((g) => {
+          g.vo = [...(g.vo || []), { u: +u.toFixed(5), s: r2(tbDm(p) * 0.3) }]
+        })
+      }
+    if ($("gPa")) $("gPa").onclick = () => con((g) => delete g.ps.l)
+    if ($("g_nv"))
+      $("g_nv").onchange = (e) =>
+        con((g) => {
+          const o = g.vo[+e.target.dataset.gn]
+          e.target.value === "" ? delete o.n : (o.n = +e.target.value)
+        })
+    f.querySelectorAll("[data-g]").forEach((x) => {
+      x.onfocus = () => x.select()
+      x.onkeydown = (e) => e.key === "Enter" && x.blur()
+      x.onchange = () => {
+        const v = num(x.value.replace(/[°%]/g, "")),
+          k = x.dataset.g,
+          li = (a, b) => {
+            if (v < a || v > b) avisar(`Tiene que estar entre ${gr2(a)} y ${gr2(b)}.`)
+            return Math.max(a, Math.min(b, v))
+          }
+        if (!isFinite(v)) return cambio()
+        if (k === "hm") {
+          UI.hm = li(1, 8)
+          guardaUI()
+          return ficha()
+        }
+        if (k === "a" || k === "c") {
+          marca()
+          const f0 = tbFilas(p)
+          p.v = { ...vlm(p), a: k === "a" ? li(1, 60) : (Math.atan(li(0.05, 1.2) / f0.hr) * 180) / PI }
+          return cambio()
+        }
+        con((g) => {
+          if (k === "h") {
+            // cambiar la huella deja quieta la pendiente
+            g.h = li(0.25, 3)
+          } else if (k === "w") g.w = li(0.3, 2)
+          else if (k === "ps.w") g.ps = { ...g.ps, w: li(0.6, 6) }
+          else if (k === "ps.n") g.ps = { ...g.ps, n: Math.round(li(4, 80)) }
+          else if (k === "ac.n") g.ac = { ...g.ac, n: Math.round(li(0, 2000)) }
+          else if (k === "ac.i") g.ac = { n: 0, ...g.ac, i: Math.round(li(1, 200)) }
+          else {
+            const [, i, q] = k.split("."),
+              o = g.vo[+i],
+              w = tbVo(p)[+i]
+            if (q === "u") o.u = +Math.max(0, Math.min(1, v / tbPar(p).lon(w.s0))).toFixed(5)
+            else if (q === "i") {
+              const F = tbFilas(p)
+              o.s = r4(F.fo + (Math.round(li(1, F.n)) - 1) * F.hr)
+            } else if (q === "s") o.s = li(0, tbDm(p))
+            else o[q] = q === "w" ? li(0.9, 20) : q === "h" ? li(1.8, 8) : li(1, 30)
+          }
+        })
+      }
+    })
+  }
+  // el corte de la ficha, con los escalones y el primer vomitorio
+  function corteG(p) {
+    const a = tbPar(p),
+      f = perfil(p),
+      fi = tbF(p) ? tbFilas(p) : null,
+      vo = tbVo(p),
+      v = vo[tbS != null && vo[tbS] ? tbS : 0],
+      t = v ? v.tc : 0.5,
+      D = a.D(t),
+      q = (s) => a.pt(t, s),
+      hi2 = (s) => (fi ? fi.Z(s) : f.hi(...q(s), s)),
+      lo2 = (s) => (fi ? fi.B(s) : f.lo(...q(s), s)),
+      pf = v ? v.pi : [],
+      lim = (D2) => pf.filter((x) => v.s0 + x[0] <= D2 + 4)
+    const pl = lim(D),
+      y0 = Math.min(lo2(0), ...pl.map((x) => x[1] - 0.2)),
+      y1 = hi2(D - 1e-3),
+      k = Math.min(250 / D, 96 / Math.max(0.5, y1 - y0)),
+      X = (s) => (300 - D * k) / 2 + s * k,
+      Y0 = (z) => 118 - (z - y0) * k,
+      tr = (s0, s1) => {
+        const u = [],
+          l = []
+        if (fi) {
+          for (const r of fi.R) {
+            const x0 = Math.max(s0, r.s0),
+              x1 = Math.min(s1, D, r.s2 || r.s1)
+            if (x1 - x0 < 1e-4) continue
+            u.push([x0, r.z], [x1, r.z])
+            l.push([x0, fi.B(x0)], [x1, fi.B(x1)])
+          }
+        } else {
+          u.push([s0, hi2(s0)], [s1, hi2(s1)])
+          l.push([s0, lo2(s0)], [s1, lo2(s1)])
+        }
+        return "M" + [...u, ...l.reverse()].map((m) => X(m[0]).toFixed(1) + " " + Y0(m[1]).toFixed(1)).join("L") + "Z"
+      }
+    return `<svg class="cr" viewBox="0 0 300 126"><path class="ma" d="${v ? tr(0, v.s0) + (v.s1 < D - 0.01 ? tr(v.s1, D) : "") : tr(0, D)}"/>${v && pl.length > 1 ? `<path class="su" d="M${pl.map((x) => X(v.s0 + x[0]).toFixed(1) + " " + Y0(x[1]).toFixed(1)).join("L")}"/>` : ""}</svg>`
+  }
+  // al dividir una grada, cada parte se queda con sus vomitorios
+  function tbParte(p, n, a0, a1, b0, b1) {
+    if (!p.gr) return
+    const s = JSON.stringify(p.gr),
+      f = (x, y) => {
+        const g = JSON.parse(s)
+        if (g.vo) g.vo = g.vo.filter((o) => o.u >= x && o.u < y).map((o) => ({ ...o, u: +((o.u - x) / (y - x)).toFixed(5) }))
+        if (g.ps) delete g.ps.l
+        return g
+      }
+    p.gr = f(a0, a1)
+    n.gr = f(b0, b1)
+    for (const q of [p, n]) if (!q.gr.f && !(q.gr.vo && q.gr.vo.length)) delete q.gr
+  }
+
   function medir() {
     const b = $("esc").getBoundingClientRect()
     W = b.width || 800
