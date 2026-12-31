@@ -701,6 +701,8 @@
     V.z = z
     redib()
   }
+  // la completa gradas.js: si bajo el mouse hay un vomitorio de la grada elegida
+  let tbHay = () => false
   const mun = (x, y) => iV((x - W / 2 - V.x) / V.z, (y - A / 2 - V.y) / V.z)
   // ===== mesa auxiliar
   const radB = (m) => Math.max(5, 38 * Math.sqrt(m / 21037.4)),
@@ -4148,7 +4150,7 @@
           )
         : "") +
       (p.e === CANCHA ? "" : acc("as", "Asignación", esc(E[p.e].n), panelAs(p))) +
-      (p.e === CANCHA ? "" : acc("vo", "Volumen", volTx(p), volumen(p)) + tbH(p)) +
+      (p.e === CANCHA ? "" : acc("vo", "Volumen", volTx(p), volumen(p) + tbVolH(p)) + tbH(p)) +
       acc(
         "su",
         "Superficie",
@@ -11230,7 +11232,7 @@
     S1.addEventListener(
       "pointerdown",
       (e) => {
-        if (dib || e.button || mv || e.shiftKey || pt.size) return
+        if (dib || e.button || mv || e.shiftKey || pt.size || tbHay(e)) return
         const g = e.target.closest("[data-co]")
         if (!g) return
         e.stopImmediatePropagation()
@@ -13773,7 +13775,7 @@
     S1.addEventListener(
       "pointerdown",
       (e) => {
-        if (dib || e.button || mv || e.shiftKey || pt.size) return
+        if (dib || e.button || mv || e.shiftKey || pt.size || tbHay(e)) return
         const g = e.target.closest("[data-gl]")
         if (!g || modo !== "ed") return
         e.stopImmediatePropagation()
@@ -15705,15 +15707,17 @@
     ])
       if ($(i)) {
         $(i).onfocus = (e) => e.target.select()
-        $(i).onkeydown = (e) => e.key === "Enter" && e.target.blur()
-        $(i).onchange = (e) => {
+        $(i).onkeydown = (e) => {
+          if (e.key === "Enter") e.target.blur()
+        }
+        $(i).onchange = (e) => luego(() => {
           const v = num(e.target.value)
           if (isFinite(v)) {
             marca()
             if (ceCon(p, () => (p.ce = { ...p.ce, [k]: v }))) avisar("Con esas medidas el borde exterior corta al interior.")
           }
           cambio()
-        }
+        })
       }
   }
   // ---------- parámetros
@@ -15879,6 +15883,39 @@
       z = f.R[f.R.length - 1].z
     return { v, L: f.D, s: z - f.up, x: d[0], y: d[1], lo: (x, y, q) => f.B(s(x, y, q)), hi: (x, y, q) => f.Z(s(x, y, q) - 1e-4), a: f.c + f.e, b: z, mn: Math.min(0, f.B(0)) }
   }
+  // lugar de un vomitorio a lo largo, de 0 (lado 2) a 1 (lado 1). Con regla se acomoda solo si la grada cambia de largo
+  // o.r: { t: "f" parte del largo | "2" o "1" metros desde ese lado | "a" metros desde el vomitorio anterior, v }
+  function voU(o, L, m2, ya) {
+    const r = o.r
+    if (!r) return o.u == null ? 0.5 : o.u
+    if (r.t === "f") return r.v
+    if (r.t === "2") return r.v / L + m2
+    if (r.t === "1") return 1 - r.v / L - m2
+    return (ya.length ? ya[ya.length - 1] : 0) + r.v / L
+  }
+  const VPO = [
+      ["m", "A mano"],
+      ["f0.5", "Al medio"],
+      ["f0.33333", "A un tercio"],
+      ["f0.66667", "A dos tercios"],
+      ["f0.25", "A un cuarto"],
+      ["f0.75", "A tres cuartos"],
+      ["f0.16667", "A un sexto"],
+      ["f0.83333", "A cinco sextos"],
+      ["2", "A una distancia del lado 2"],
+      ["1", "A una distancia del lado 1"],
+      ["a", "A una distancia del anterior"],
+    ],
+    VPQ = [
+      ["m", "A mano"],
+      ["0", "En la primera fila"],
+      ["0.25", "A un cuarto de la altura"],
+      ["0.33333", "A un tercio"],
+      ["0.5", "A la mitad"],
+      ["0.66667", "A dos tercios"],
+    ],
+    // si se está apretando el mouse sobre otro botón, primero se cumple ese clic y después se redibuja la ficha
+    luego = (fn) => (apW ? addEventListener("pointerup", () => setTimeout(fn, 0), { once: true }) : fn())
   // ---------- vomitorios: el hueco en la grada y el paso hasta el nivel de abajo
   function tbVo(p) {
     if (!tbOn(p) || !p.gr.vo || !p.gr.vo.length) return []
@@ -15891,21 +15928,24 @@
           fi = tbF(p) ? tbFilas(p) : null,
           f = perfil(p),
           D = tbDm(p)
+        const ya = []
         return p.gr.vo.map((o) => {
           const w = o.w || 2.4,
             hl = o.h || 2.2,
-            pe = o.p || 10
+            pe = o.p || 10,
+            // altura de salida: a mano, o en una parte del fondo
+            os = o.q != null ? o.q * D : o.s || 0
           let s0, s1, zl
           const L0 = a.lon(0)
           if (fi) {
             const F = fi.R.filter((r) => r.i != null),
-              i = Math.max(0, Math.min(F.length - 1, Math.round(((o.s || 0) - fi.fo) / fi.hr)))
+              i = Math.max(0, Math.min(F.length - 1, Math.round((os - fi.fo) / fi.hr)))
             s0 = F[i].s0
             zl = F[i].z
-          } else s0 = Math.max(0, Math.min(D - 0.5, o.s || 0))
+          } else s0 = Math.max(0, Math.min(D - 0.5, os))
           const me = Math.min(a.lon(s0), a.lon(D)) || L0,
             m2 = Math.min(0.5, w / 2 / me),
-            tc = Math.max(m2, Math.min(1 - m2, o.u == null ? 0.5 : o.u)),
+            tc = Math.max(m2, Math.min(1 - m2, voU(o, me, m2, ya))),
             q = a.pt(tc, s0),
             Dt = Math.min(a.D(tc - m2), a.D(tc), a.D(tc + m2)),
             lo = (s) => {
@@ -15922,6 +15962,7 @@
             } else for (let s = s0; s < Dt; s += 0.05) if (lo(s) >= zl + hl) { s1 = s; break }
           }
           s1 = Math.max(s0 + 0.3, s1)
+          ya.push(tc)
           const za = zb + zl
           let nv = o.n
           if (nv == null || nv < N[0] || nv > N[1]) {
@@ -16372,8 +16413,10 @@
       "pointerdown",
       (e) => {
         const p = pz(sel),
-          // un vomitorio de la grada elegida gana sobre un corte o una guía que pase por encima
-          o = p && p.gr && !(e.target.closest && e.target.closest(".h")) && ((e.target.closest && e.target.closest("[data-vo],[data-pa]")) || document.elementsFromPoint(e.clientX, e.clientY).map((x) => x.closest("[data-vo]")).find(Boolean))
+          mz = e.target.closest && e.target.closest(".h"),
+          // el vomitorio de la grada elegida se agarra aunque se vea chico o tenga un corte encima; con Grada abierta, también si lo tapa un punto de estirar
+          vi = tbDed(e),
+          o = vi >= 0 ? { dataset: { vo: vi } } : p && p.gr && !mz && e.target.closest && e.target.closest("[data-pa]")
         if (!o || e.button || !p || modo !== "ed" || dib || quieta(p)) return
         e.stopPropagation()
         d = { p, id: e.pointerId, v: o.dataset.vo != null ? +o.dataset.vo : -1, a: o.dataset.pa != null ? +o.dataset.pa : -1, x: e.clientX, y: e.clientY, mov: 0, ft: foto() }
@@ -16399,6 +16442,8 @@
           const l = d.p.gr.vo.map((x) => ({ ...x })),
             v = tbVo(d.p)[d.v]
           l[d.v].u = +t.toFixed(5)
+          delete l[d.v].r
+          delete l[d.v].q
           l[d.v].s = r2(Math.max(0, s - (v.s1 - v.s0) / 2))
           d.p.gr = { ...d.p.gr, vo: l }
         } else {
@@ -16422,12 +16467,39 @@
     }
     for (const e of ["pointerup", "pointercancel"]) $("svg").addEventListener(e, fin, true)
   }
+  function tbDed(e) {
+    const p = pz(sel)
+    if (!p || !p.gr || modo !== "ed" || quieta(p) || !e.target.closest || (e.target.closest(".h") && ab !== "gr")) return -1
+    return document.querySelector("#grd [data-vo]") && $("svg").contains(e.target) ? tbToca(p, e) : -1
+  }
+  tbHay = (e) => tbDed(e) >= 0
+  // qué vomitorio hay bajo el mouse: adentro del hueco o a menos de 16 px de su centro
+  function tbToca(p, e) {
+    const m = mun(...loc(e)),
+      a = tbPar(p),
+      [t, s] = a.inv(...m)
+    let r = -1,
+      dm = 16 / V.z
+    tbVo(p).forEach((v, i) => {
+      const c = a.pt(v.tc, (v.s0 + v.s1) / 2),
+        d = t >= v.t0 && t <= v.t1 && s >= v.s0 && s <= v.s1 ? 0 : Math.hypot(c[0] - m[0], c[1] - m[1])
+      if (d < dm) (r = i), (dm = d)
+    })
+    return r
+  }
   const pinG = pinta
   pinta = function () {
     pinG()
     tbPlanta()
   }
   // ---------- ficha
+  // las medidas del escalón, también a mano en Volumen
+  function tbVolH(p) {
+    if (!tbF(p)) return ""
+    const f = tbFilas(p),
+      v = p.gr.cs || (isI(p).on && isI(p).aj)
+    return `<h3 class="tbT">Escalones</h3><div class="num n3"><label for="gv_h">Huella (m)<input id="gv_h" data-g="h" inputmode="decimal" value="${n2(f.h)}"></label><label for="gv_c">Contrahuella (m)<input id="gv_c" data-g="c" inputmode="decimal" value="${v ? "varía" : (+f.c.toFixed(3)).toLocaleString("es-AR")}"></label></div><p class="s">${f.n} filas. La huella cambia cuántas entran; la contrahuella cambia el ángulo.</p>`
+  }
   function tbTx(p) {
     if (!tbOn(p)) return "Lisa"
     const c = tbCuenta(p),
@@ -16467,11 +16539,13 @@
           L = tbPar(p).lon(v.s0)
         h += `<div class="tbO${ab2 ? " on" : ""}"><button data-gv="${i}" aria-expanded="${ab2}"><b>V${i + 1}</b><span>${n2(v.w)} m, ${v.ti === "l" ? "a nivel" : v.ti === "r" ? "rampa" : "escalera"} a ${noc(v.nv)}</span></button>${
           ab2
-            ? `<div class="num">${c1(`vo.${i}.w`, "Ancho (m)", n2(v.w))}${c1(`vo.${i}.h`, "Altura libre (m)", n2(v.hl))}${c1(`vo.${i}.u`, "Desde el lado 2 (m)", n2(v.tc * L))}${fi ? c1(`vo.${i}.i`, "Sale en la fila", f.R.filter((r) => r.i != null && r.s0 <= v.s0 + 1e-4).length) : c1(`vo.${i}.s`, "Desde el borde bajo (m)", n2(v.s0))}</div><label class="s" for="g_nv">Llega al nivel</label><select id="g_nv" data-gn="${i}"><option value="">Automático (${noc(v.nv)})</option>${niveles(o.n == null ? null : o.n)}</select>${sg3(`vt${i}`, [["a", "Automático"], ["r", "Rampa"], ["e", "Escalera"]], o.t || "a")}<div class="num">${c1(`vo.${i}.p`, "Pendiente máxima (%)", gr2(v.pe))}</div><p class="s${v.en ? "" : " mas"}">${voTx(v)}</p><button data-gq="${i}">Quitar este vomitorio</button>`
+            ? `<div class="num">${c1(`vo.${i}.w`, "Ancho (m)", n2(v.w))}${c1(`vo.${i}.h`, "Altura libre (m)", n2(v.hl))}</div>${voSe(`gp${i}`, "Lugar a lo largo", VPO.filter((x) => x[0] !== "a" || i), !o.r ? "m" : o.r.t === "f" ? "f" + o.r.v : o.r.t)}<div class="num">${
+                o.r && o.r.t !== "f" ? c1(`vo.${i}.rm`, o.r.t === "a" ? "Entre centros (m)" : "Del borde al hueco (m)", n2(o.r.v)) : ""
+              }${!o.r ? c1(`vo.${i}.u`, "Centro, desde el lado 2 (m)", n2(v.tc * L)) + c1(`vo.${i}.u1`, "Centro, desde el lado 1 (m)", n2((1 - v.tc) * L)) : ""}</div>${o.r ? `<p class="s">Queda con el centro a ${n2(v.tc * L)} m del lado 2 y a ${n2((1 - v.tc) * L)} m del lado 1.</p>` : ""}${voSe(`gq${i}`, "Salida en altura", VPQ, o.q == null ? "m" : String(o.q))}<div class="num">${o.q == null ? (fi ? c1(`vo.${i}.i`, "Sale en la fila", f.R.filter((r) => r.i != null && r.s0 <= v.s0 + 1e-4).length) : c1(`vo.${i}.s`, "Desde el borde bajo (m)", n2(v.s0))) : ""}</div><label class="s" for="g_nv">Llega al nivel</label><select id="g_nv" data-gn="${i}"><option value="">Automático (${noc(v.nv)})</option>${niveles(o.n == null ? null : o.n)}</select>${sg3(`vt${i}`, [["a", "Automático"], ["r", "Rampa"], ["e", "Escalera"]], o.t || "a")}<div class="num">${c1(`vo.${i}.p`, "Pendiente máxima (%)", gr2(v.pe))}</div><p class="s${v.en ? "" : " mas"}">${voTx(v)}</p><div class="fila">${tbVo(p).length > 1 ? `<button data-gt="${i}">Usar estas medidas en todos</button>` : ""}<button data-gq="${i}">Quitar</button></div>`
             : `<p class="s${v.en ? "" : " mas"}">${voTx(v)}</p>`
         }</div>`
       })
-      h += `<button id="gV+">Agregar vomitorio</button>`
+      h += `<button id="gV+">Agregar vomitorio</button><div class="num gRe"><label for="gRn">Repartir parejo, cantidad<input id="gRn" inputmode="numeric" value="${Math.max(2, tbVo(p).length)}"></label></div><div class="fila"><button data-gr2="i">En partes iguales</button><button data-gr2="c">Uno por tramo</button></div><p class="s">En partes iguales: 1 al medio, 2 a tercios, 3 a cuartos. Uno por tramo: cada uno en el centro de su parte. Si la grada cambia de largo, se reacomodan.</p>`
       if (fi) {
         h +=
           `<h3 class="tbT">Pasillos</h3>` +
@@ -16491,6 +16565,7 @@
     }
     return acc("gr", "Grada", tbTx(p), h) + isoH(p)
   }
+  const voSe = (i, t, l, v) => `<label class="s" for="${i}">${t}</label><select id="${i}">${(l.some((x) => x[0] === v) ? l : [[v, "Reparto parejo"], ...l]).map(([a, n]) => `<option value="${a}" ${a === v ? "selected" : ""}>${n}</option>`).join("")}</select>`
   function tbOye(p) {
     isoOye(p)
     const f = $("ficha"),
@@ -16544,7 +16619,7 @@
     if ($("gV+"))
       $("gV+").onclick = () => {
         // en el medio del tramo libre más largo
-        const l = [0, ...((p.gr && p.gr.vo) || []).map((x) => x.u), 1].sort((a, b) => a - b)
+        const l = [0, ...tbVo(p).map((x) => x.tc), 1].sort((a, b) => a - b)
         let u = 0.5,
           m = 0
         for (let i = 1; i < l.length; i++) if (l[i] - l[i - 1] > m + 1e-6) (m = l[i] - l[i - 1]), (u = (l[i] + l[i - 1]) / 2)
@@ -16553,6 +16628,63 @@
           g.vo = [...(g.vo || []), { u: +u.toFixed(5), s: r2(tbDm(p) * 0.3) }]
         })
       }
+    tbVo(p).forEach((w, i) => {
+      if ($("gp" + i))
+        $("gp" + i).onchange = (e) =>
+          con((g) => {
+            const o = g.vo[i],
+              v = e.target.value,
+              L = tbPar(p).lon(w.s0),
+              m2 = (w.t1 - w.t0) / 2,
+              an = i ? tbVo(p)[i - 1].tc : 0
+            o.u = +w.tc.toFixed(5)
+            if (v === "m") delete o.r
+            else if (v[0] === "f") o.r = { t: "f", v: +v.slice(1) }
+            // arranca desde donde está, para que no salte
+            else o.r = { t: v, v: r2(Math.max(0, v === "2" ? (w.tc - m2) * L : v === "1" ? (1 - w.tc - m2) * L : (w.tc - an) * L)) }
+          })
+      if ($("gq" + i))
+        $("gq" + i).onchange = (e) =>
+          con((g) => {
+            const o = g.vo[i]
+            o.s = r2(w.s0)
+            e.target.value === "m" ? delete o.q : (o.q = +e.target.value)
+          })
+    })
+    f.querySelectorAll("[data-gt]").forEach(
+      (b) =>
+        (b.onclick = () =>
+          con((g) => {
+            const o = g.vo[+b.dataset.gt]
+            g.vo.forEach((x) => {
+              for (const k of ["w", "h", "p", "t", "n", "q", "s"]) k in o ? (x[k] = o[k]) : delete x[k]
+            })
+            avisar("Todos quedaron con las mismas medidas, salida y nivel.")
+          })),
+    )
+    f.querySelectorAll("[data-gr2]").forEach(
+      (b) =>
+        (b.onclick = () => {
+          const n = Math.max(1, Math.min(20, Math.round(num($("gRn").value) || 1))),
+            ig = b.dataset.gr2 === "i"
+          tbS = null
+          con((g) => {
+            const l = [...(g.vo || [])].slice(0, n),
+              m = l[0] || { s: r2(tbDm(p) * 0.3) }
+            while (l.length < n) l.push(JSON.parse(JSON.stringify(m)))
+            g.vo = l.map((o, i) => {
+              const v = +(ig ? (i + 1) / (n + 1) : (i + 0.5) / n).toFixed(5)
+              return { ...o, u: v, r: { t: "f", v } }
+            })
+          })
+        }),
+    )
+    if ($("gRn")) {
+      $("gRn").onfocus = (e) => setTimeout(() => e.target.select(), 0)
+      $("gRn").onkeydown = (e) => {
+        if (e.key === "Enter") e.target.blur()
+      }
+    }
     if ($("gPa")) $("gPa").onclick = () => con((g) => delete g.ps.l)
     if ($("g_nv"))
       $("g_nv").onchange = (e) =>
@@ -16562,8 +16694,10 @@
         })
     f.querySelectorAll("[data-g]").forEach((x) => {
       x.onfocus = () => x.select()
-      x.onkeydown = (e) => e.key === "Enter" && x.blur()
-      x.onchange = () => {
+      x.onkeydown = (e) => {
+        if (e.key === "Enter") x.blur()
+      }
+      x.onchange = () => luego(() => {
         const v = num(x.value.replace(/[°%]/g, "")),
           k = x.dataset.g,
           li = (a, b) => {
@@ -16600,15 +16734,21 @@
             const [, i, q] = k.split("."),
               o = g.vo[+i],
               w = tbVo(p)[+i]
-            if (q === "u") o.u = +Math.max(0, Math.min(1, v / tbPar(p).lon(w.s0))).toFixed(5)
+            if (q === "u" || q === "u1") {
+              const f = v / tbPar(p).lon(w.s0)
+              o.u = +Math.max(0, Math.min(1, q === "u" ? f : 1 - f)).toFixed(5)
+              delete o.r
+            }
             else if (q === "i") {
               const F = tbFilas(p)
               o.s = r4(F.fo + (Math.round(li(1, F.n)) - 1) * F.hr)
-            } else if (q === "s") o.s = li(0, tbDm(p))
+              delete o.q
+            } else if (q === "s") (o.s = li(0, tbDm(p))), delete o.q
+            else if (q === "rm") o.r = { ...o.r, v: li(0, tbPar(p).lon(w.s0)) }
             else o[q] = q === "w" ? li(0.9, 20) : q === "h" ? li(1.8, 8) : li(1, 30)
           }
         })
-      }
+      })
     })
   }
   // el corte de la ficha, con los escalones y el primer vomitorio
@@ -16653,6 +16793,7 @@
   // al dividir una grada, cada parte se queda con sus vomitorios
   function tbParte(p, n, a0, a1, b0, b1) {
     if (!p.gr) return
+    if (p.gr.vo) p.gr.vo = p.gr.vo.map(({ r, ...o }) => ({ ...o, u: r && r.t !== "f" ? o.u ?? 0.5 : r ? r.v : o.u ?? 0.5 }))
     const s = JSON.stringify(p.gr),
       f = (x, y) => {
         const g = JSON.parse(s)
@@ -16957,8 +17098,12 @@
           if (!!+v === !!isI(p)[k]) return
           con((g) => {
             if (k === "aj" && +v) delete g.cs
-            if ((k === "aj" || k === "on") && !+v && isI(p).aj && isI(p).on) hela(g), delete g.i.aj
-            +v ? (g.i[k] = 1) : delete g.i[k]
+            if ((k === "aj" || k === "on") && !+v && isI(p).aj && isI(p).on) {
+              hela(g)
+              delete g.i.aj
+            }
+            if (+v) g.i[k] = 1
+            else delete g.i[k]
           })
         }),
     )
@@ -16984,8 +17129,10 @@
     if ($("iCo")) $("iCo").onclick = () => verI(p)
     f.querySelectorAll("[data-i]").forEach((x) => {
       x.onfocus = () => x.select()
-      x.onkeydown = (e) => e.key === "Enter" && x.blur()
-      x.onchange = () => {
+      x.onkeydown = (e) => {
+        if (e.key === "Enter") x.blur()
+      }
+      x.onchange = () => luego(() => {
         const v = num(x.value),
           k = x.dataset.i,
           li = (a, b) => {
@@ -17017,7 +17164,7 @@
             g.cs[fiI] = r4(li(0.05, 1.2))
           }
         })
-      }
+      })
     })
   }
   // abre un corte que pasa por la mitad de la grada, de frente a la cancha. Usa uno que ya sirva o crea otro
