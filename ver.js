@@ -59,54 +59,81 @@
   ini.append(el("h1", "", H.titulo), el("p", "", H.intro))
   const circ = el("nav", "circ")
   circ.setAttribute("aria-label", "Publicaciones")
-  if (L.length > 1) m.append(circ)
+  const ind = el("div", "ind"),
+    fijo = el("nav", "fijo"),
+    cor = el("div", "cor"),
+    fl = (d) => {
+      const b = el("button", "fl " + (d < 0 ? "a" : "s"), d < 0 ? "‹" : "›")
+      b.setAttribute("aria-label", d < 0 ? "Publicación anterior" : "Publicación siguiente")
+      b.onclick = () => va(d)
+      return b
+    }
+  fijo.setAttribute("aria-label", "Ir a otra publicación")
+  if (L.length > 1) {
+    ind.append(fl(-1), circ, fl(1))
+    const d = el("div")
+    d.append(fl(-1), cor, fl(1))
+    fijo.append(d)
+    m.append(ind)
+    document.querySelector("header").append(fijo)
+  }
   m.append(ini)
+  // qué publicación se está mirando: la última que pasó por debajo del índice
+  let cual = -1
+  const va = (d) => {
+      const l = [...m.querySelectorAll(".pub")],
+        n = cual + d
+      if (n < 0) scrollTo({ top: 0, behavior: "smooth" })
+      else if (l[n]) l[n].scrollIntoView()
+    },
+    mira = () => {
+      if (L.length < 2) return
+      const l = [...m.querySelectorAll(".pub")]
+      let n = -1
+      l.forEach((a, j) => a.getBoundingClientRect().top < 150 && (n = j))
+      if (n >= 0 && innerHeight + scrollY >= document.documentElement.scrollHeight - 4) n = l.length - 1
+      fijo.classList.toggle("on", ind.getBoundingClientRect().bottom < 60)
+      document.querySelectorAll(".fl").forEach((b) => (b.disabled = b.classList.contains("a") ? n < 0 : n > l.length - 2))
+      if (n === cual) return
+      cual = n
+      ;[...cor.children].forEach((c, j) => {
+        c.setAttribute("aria-current", String(j === n))
+        if (j === n) cor.scrollTo({ left: c.offsetLeft - cor.clientWidth / 2 + c.clientWidth / 2 - cor.offsetLeft, behavior: "smooth" })
+      })
+    }
+  addEventListener("scroll", mira, { passive: true })
 
   // ---------- ver en grande
-  let gL = [],
-    gI = 0
-  const D = $("foto"),
-    pintaG = () => {
-      const x = gL[gI],
-        i = el("img")
-      $("gr").classList.remove("z")
-      i.src = innerWidth > innerHeight ? x.g : par(x.g)
-      i.alt = x.alt
-      i.onclick = (e) => {
-        const g = $("gr"),
-          r = i.getBoundingClientRect(),
-          fx = (e.clientX - r.left) / r.width,
-          fy = (e.clientY - r.top) / r.height
-        if (g.classList.toggle("z")) g.scrollTo(i.offsetWidth * fx - innerWidth / 2, i.offsetHeight * fy - innerHeight / 2)
-      }
-      $("gr").replaceChildren(i)
-      $("ga").hidden = gI < 1
-      $("gs").hidden = gI > gL.length - 2
+  const comparte = async (u, t) => {
+      try {
+        if (navigator.share) await navigator.share({ title: t, url: u })
+        else await navigator.clipboard.writeText(u), avisar("Link copiado.")
+      } catch (x) {}
     },
-    grande = (l, i) => {
-      gL = l
-      gI = i
-      pintaG()
-      D.showModal()
+    mapa = (t) => VISOR.marco("/relevamiento/", t),
+    guarda = (b, n) => {
+      const a = el("a")
+      a.href = URL.createObjectURL(b)
+      a.download = n
+      a.click()
+      setTimeout(() => URL.revokeObjectURL(a.href), 20000)
+    },
+    limpio = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\w -]+/g, "").trim(),
+    // baja la lámina en PNG, que se abre en cualquier programa
+    baja = async (u, t) => {
+      avisar("Preparando la lámina…")
+      try {
+        const i = await createImageBitmap(await (await fetch(u)).blob()),
+          c = el("canvas")
+        c.width = i.width
+        c.height = i.height
+        c.getContext("2d").drawImage(i, 0, 0)
+        const b = await new Promise((r) => c.toBlob(r, "image/png"))
+        guarda(b, "Plan Integral CAU - " + limpio(t) + ".png")
+      } catch (x) {
+        window.open(u, "_blank", "noopener")
+      }
     }
-  const mapa = (t) => {
-    const f = el("iframe")
-    f.src = "/relevamiento/"
-    f.title = t
-    f.allow = "fullscreen"
-    $("gr").classList.remove("z")
-    $("gr").replaceChildren(f)
-    $("ga").hidden = $("gs").hidden = true
-    D.showModal()
-  }
-  $("ga").onclick = () => (gI--, pintaG())
-  $("gs").onclick = () => (gI++, pintaG())
-  $("cx").onclick = () => D.close()
-  D.onclose = () => $("gr").replaceChildren()
-  D.onkeydown = (e) => {
-    if (e.key === "ArrowRight" && !$("gs").hidden) $("gs").click()
-    if (e.key === "ArrowLeft" && !$("ga").hidden) $("ga").click()
-  }
 
   // ---------- los PDF se ven como láminas. El lector se baja solo cuando hace falta
   let lector
@@ -124,12 +151,28 @@
       v1 = p1.getViewport({ scale: 1 })
     c.pis.style.setProperty("--ar", Math.min(1.91, Math.max(0.8, v1.width / v1.height)))
     c.pis.replaceChildren()
+    c.gr = Array.from({ length: n }, (_, j) => ({
+      alt: `Página ${j + 1}`,
+      nota: c.nota,
+      baja: () => window.open(u, "_blank", "noopener"),
+      dibuja: async () => {
+        const p = await d.getPage(j + 1),
+          v = p.getViewport({ scale: 1 }),
+          k = Math.min(4200 / Math.max(v.width, v.height), 2.5 * (devicePixelRatio || 1) * Math.min(innerWidth / v.width, innerHeight / v.height)),
+          w = p.getViewport({ scale: k }),
+          cv = el("canvas")
+        cv.width = w.width
+        cv.height = w.height
+        await p.render({ canvasContext: cv.getContext("2d"), viewport: w }).promise
+        return cv
+      },
+    }))
     for (let i = 1; i <= n; i++) {
       const la = el("div", "lam"),
         cv = el("canvas"),
         b = el("button")
-      b.setAttribute("aria-label", `Página ${i} de ${d.numPages}. Abrir el documento`)
-      b.onclick = () => window.open(u, "_blank", "noopener")
+      b.setAttribute("aria-label", `Ver en grande la página ${i} de ${d.numPages}`)
+      b.onclick = () => c.grande(i - 1)
       b.append(cv)
       la.append(b)
       la.dibuja = async () => {
@@ -183,7 +226,19 @@
       pun.replaceChildren(...(n > 1 && n < 16 ? Array.from({ length: n }, () => el("i")) : []))
       marca()
     }
+    // deja el carrusel en una lámina, sin animación
+    c.pon = (n) => {
+      c.i = n
+      c.pis.scrollTo({ left: n * c.pis.clientWidth, behavior: "instant" })
+      marca()
+    }
+    let an = 0
+    new ResizeObserver(() => {
+      if (an && an !== c.pis.clientWidth) c.pon(c.i)
+      an = c.pis.clientWidth
+    }).observe(c.pis)
     c.pis.onscroll = () => {
+      if (an && an !== c.pis.clientWidth) return
       const i = Math.round(c.pis.scrollLeft / (c.pis.clientWidth || 1))
       if (i !== c.i) (c.i = i), marca()
     }
@@ -204,7 +259,14 @@
     cab.append(lo, ti)
     a.append(cab)
     const c = carrusel(e.titulo),
-      gr = e.im.map((p) => ({ g: dir(p), alt: p.titulo }))
+      ex = e.ap.length
+    c.nota = h.texto.replace(/ (Desliz|Pas|Sub)[^.]*\.$/, "")
+    c.gr = e.im.map((p) => {
+      const u = dir(p)
+      return { g: (an) => (an ? u : par(u)), mini: par(u), alt: p.titulo, nota: (p.detalle ? p.detalle + "\n\n" : p.titulo + ".\n\n") + c.nota, baja: () => baja(u, p.titulo) }
+    })
+    c.grande = (n) => VISOR.abre(c.gr, n, { titulo: e.titulo, id: a.id, comparte, alCerrar: (k) => c.pon(k + ex) })
+    a.c = c
     for (const p of e.ap) {
       const la = el("div", "lam"),
         b = el("button"),
@@ -226,7 +288,7 @@
       x.loading = i ? "lazy" : "eager"
       b.setAttribute("aria-label", "Ver en grande: " + p.titulo)
       b.append(x)
-      b.onclick = () => grande(gr, i)
+      b.onclick = () => c.grande(i)
       la.append(b)
       c.pis.append(la)
       c.tx.push(p.detalle || (e.im.length > 1 ? p.titulo + "." : ""))
@@ -241,7 +303,7 @@
       b.onclick = () => window.open(dir(e.pd[0]), "_blank", "noopener")
       la.append(b)
       c.pis.append(la)
-      a.carga = () => paginas(dir(e.pd[0]), c).catch((x) => console.warn("No se pudo mostrar el PDF", x))
+      a.carga = () => (a.lista = a.lista || paginas(dir(e.pd[0]), c).catch((x) => console.warn("No se pudo mostrar el PDF", x)))
       cerca.observe(a)
     }
     if (c.pis.children.length) a.append(c.car, c.pun)
@@ -260,13 +322,7 @@
       ac.append(x)
     }
     const co = el("button", "", "Compartir")
-    co.onclick = async () => {
-      const u = location.origin + location.pathname + "#" + a.id
-      try {
-        if (navigator.share) await navigator.share({ title: e.titulo, url: u })
-        else await navigator.clipboard.writeText(u), avisar("Link copiado.")
-      } catch (x) {}
-    }
+    co.onclick = () => comparte(location.origin + location.pathname + "#" + a.id, e.titulo)
     ac.append(co)
     a.append(ac)
     const tx = el("div", "tex"),
@@ -289,9 +345,25 @@
     s.append(i)
     k.append(s, h.corto)
     circ.append(k)
+    const t = el("a"),
+      ti2 = i.cloneNode(true)
+    t.href = k.href
+    t.append(ti2, h.corto)
+    cor.append(t)
   })
   const ci = el("p", "cie")
   ci.append(el("b", "", "Esto sigue"), H.cierre)
   m.append(ci)
-  if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView()
+  mira()
+  // el link puede llevar a una publicación o a una de sus láminas: #entregable-4/2
+  const [id, nl] = location.hash.slice(1).split("/"),
+    ar = id && document.getElementById(id)
+  if (ar) {
+    ar.scrollIntoView({ behavior: "instant" })
+    if (nl && ar.c) {
+      history.replaceState(null, "", "#" + id)
+      if (ar.carga) await ar.carga()
+      if (ar.c.gr.length) ar.c.grande(Math.max(0, (parseInt(nl) || 1) - 1))
+    }
+  }
 })()
