@@ -139,7 +139,7 @@
     dib = null,
     herr = "des",
     nodo = null
-  const CA = { exi: false, lim: true, limq: false, sd: false, sim: true, ref: true, urb: true, cor: true, gui: true, iso: true }
+  const CA = { exi: false, lim: true, limq: false, sd: false, sim: true, ref: true, urb: true, cor: true, gui: true, iso: true, not: true }
   const nom = (l) => (l < 0 ? (l === -1 ? "Subsuelo" : "Subsuelo " + -l) : l ? "Nivel " + l : "Planta baja"),
     noc = (l) => (l < 0 ? "SS" + (l < -1 ? -l : "") : l ? "N" + l : "PB"),
     lp = (p) => p.l || 0,
@@ -175,8 +175,9 @@
   let RC = {}, // recorridos: dónde está cada paso y qué se confirmó
     CT = [],
     ES3 = [],
+    AN = [], // cotas y textos guardados
     GL = []
-  const foto = () => JSON.stringify({ v: 5, P, AB, N, Y, Q, X, H, U, ...(CT.length ? { CT } : {}), ...(ES3.length ? { ES3 } : {}), ...(GL.length ? { GL } : {}), ...(Object.keys(RC).length ? { RC } : {}) }),
+  const foto = () => JSON.stringify({ v: 5, P, AB, N, Y, Q, X, H, U, ...(CT.length ? { CT } : {}), ...(ES3.length ? { ES3 } : {}), ...(GL.length ? { GL } : {}), ...(AN.length ? { AN } : {}), ...(Object.keys(RC).length ? { RC } : {}) }),
     poner = (t) => {
       const g = migra(JSON.parse(t)),
         s0 = seq
@@ -189,6 +190,7 @@
       U = g.U
       CT = g.CT || []
       ES3 = g.ES3 || []
+      AN = g.AN || []
       GL = g.GL || []
       RC = g.RC || {}
       Q = g.Q || escenas()
@@ -209,6 +211,7 @@
           ...U.map((p) => p.k),
           ...CT.map((p) => p.k),
           ...ES3.map((p) => p.k),
+          ...AN.map((p) => p.k),
           ...GL.map((p) => p.k),
           ...Q.flatMap((q) => [q.k, ...q.p.map((p) => p.k)]),
         ) + 1
@@ -239,6 +242,7 @@
     RC = {}
     CT = []
     ES3 = []
+    AN = []
     GL = []
     U = semilla5()
     AB = [CAMPO]
@@ -1643,6 +1647,7 @@
         },
       }
     $("bE").hidden = $("bX").hidden = !bajar
+    if ($("bLam")) $("bLam").hidden = !bajar || !WEB
   })()
   let xl = null
   const libro = () =>
@@ -2306,6 +2311,7 @@
       ["ref", "Referencias de la ciudad"],
       ["cor", "Líneas de corte y observadores"],
       ["gui", "Líneas guía"],
+      ["not", "Cotas y textos"],
       ...(enC() ? [["iso", "Isóptica"]] : []),
     ]
     $("capas").innerHTML =
@@ -4849,7 +4855,7 @@
     o.X = unoO(b.X, m.X, r.X)
     o.H = unoV(b.H, m.H, r.H)
     o.U = unoL(b.U, m.U, r.U)
-    for (const k of ["CT", "ES3", "GL"]) {
+    for (const k of ["CT", "ES3", "GL", "AN"]) {
       const l = unoL(b[k], m[k], r[k])
       if (l.length) o[k] = l
     }
@@ -5489,7 +5495,7 @@
       })
       .join(
         "",
-      )}</div>${ed ? '<button id="aN">Empezar una en blanco</button>' : ""}<p class="s">${WEB ? "Bloqueada: se mira, se mide y se exporta, pero no se edita. En las demás, al primer cambio elegís si lo guardás ahí, en una nueva o si solo es una prueba." : nube === "ok" ? "Los cambios se guardan solos, en tu cuenta." : "Los cambios se guardan solos, en este navegador."}</p>`
+      )}</div>${ed ? '<button id="aN">Empezar una en blanco</button><div class="fila"><button id="aRe">Descargar respaldo de todas</button><button id="aRt">Traer un respaldo</button><input type="file" id="aRf" accept=".json" hidden></div>' : ""}<p class="s">${WEB ? "Bloqueada: se mira, se mide y se exporta, pero no se edita. En las demás, al primer cambio elegís si lo guardás ahí, en una nueva o si solo es una prueba." : nube === "ok" ? "Los cambios se guardan solos, en tu cuenta." : "Los cambios se guardan solos, en este navegador."}</p>`
     const on = (i, f) => {
       if ($(i)) $(i).onclick = f
     }
@@ -5551,6 +5557,14 @@
       subir()
       avisar("Alternativa borrada.")
     })
+    on("aRe", respaldo)
+    on("aRt", () => $("aRf").click())
+    if ($("aRf"))
+      $("aRf").onchange = (e) => {
+        const f = e.target.files[0]
+        d.close()
+        if (f) traeResp(f)
+      }
     on("aN", async () => {
       if (!(await saleW())) return
       guardaAct()
@@ -14576,13 +14590,13 @@
   let tcm = 0
   // corre algo con el armado de otra alternativa y deja todo como estaba
   const conAlt = (s, f) => {
-    const o = [P, AB, N, Y, Q, X, H, U, CT, ES3, GL, seq, nl, hi]
+    const o = [P, AB, N, Y, Q, X, H, U, CT, ES3, GL, AN, seq, nl, hi]
     hi = null
     try {
       poner(s)
       return f()
     } finally {
-      ;[P, AB, N, Y, Q, X, H, U, CT, ES3, GL, seq, nl, hi] = o
+      ;[P, AB, N, Y, Q, X, H, U, CT, ES3, GL, AN, seq, nl, hi] = o
     }
   }
   const resumen = () => {
@@ -17087,9 +17101,12 @@
   capaC = function () {
     capI()
     if (!verdI()) return
-    const P0 = cx,
-      f1 = (v) => v.toFixed(1),
-      z = oc.z
+    const h = dibI(cx, pxC, oc.z)
+    if (h) $("cs").insertAdjacentHTML("beforeend", h)
+  }
+  // visuales, personas y foco. pxC lleva de metros a pantalla (o a la hoja de una lámina); z es cuánto mide un metro
+  function dibI(P0, pxC, z) {
+    const f1 = (v) => v.toFixed(1)
     let h = ""
     for (const p of P) {
       if (!p.gr || !isI(p).on || !tbF(p)) continue
@@ -17146,7 +17163,7 @@
       }
       h += `<g fill="none" stroke-linejoin="round" stroke-linecap="round" ${se || !sel ? "" : 'opacity=".45"'}>${li.join("")}${ge.join("")}<g class="foI" data-fo="${p.k}"><circle cx="${f1(F[0])}" cy="${f1(F[1])}" r="16" fill="transparent"/><circle cx="${f1(F[0])}" cy="${f1(F[1])}" r="7" fill="#fff" stroke="#E20613" stroke-width="2.6"/><path d="M${f1(F[0] - 12)} ${f1(F[1])}h24M${f1(F[0])} ${f1(F[1] - 12)}v24" stroke="#E20613" stroke-width="1.6"/></g><text x="${f1(F[0])}" y="${f1(F[1] + 28)}" text-anchor="middle" fill="#E20613">Foco</text></g>`
     }
-    if (h) $("cs").insertAdjacentHTML("beforeend", h)
+    return h
   }
   {
     // el foco se arrastra en el corte; tocar una persona elige su fila
@@ -17202,6 +17219,1390 @@
         marca(x.ft)
         cambio()
       })
+  }
+  // ===== cotas y textos que quedan guardados en la planta y en los cortes
+  // AN: { k, T: "c" cota | "t" texto, l nivel (en planta) o c corte, a y b puntas, o separación de la línea, p lugar, t texto }
+  const anV = () => AN.filter((x) => (cv != null ? x.c === cv && vm === "2" : x.c == null && x.l === nl && !esc3)),
+    // geometría de una cota: línea corrida, líneas de referencia y centro del número. Mismas unidades que las puntas
+    cotG = (a, b, o) => {
+      const v = pt2(a, b),
+        L = lar(v) || 1e-6,
+        u = [v[0] / L, v[1] / L],
+        n = [-u[1], u[0]],
+        A2 = [a[0] + n[0] * o, a[1] + n[1] * o],
+        B2 = [b[0] + n[0] * o, b[1] + n[1] * o]
+      return { L, u, n, a: A2, b: B2, m: [(A2[0] + B2[0]) / 2, (A2[1] + B2[1]) / 2] }
+    }
+  let anU = null
+  // dibuja en píxeles: px pasa de metros a pantalla
+  function anD(x, px, on) {
+    const co = on ? "#E20613" : osc() ? "#f3f3f6" : "#1b1c22",
+      bg = osc() ? "#14151b" : "#ffffff",
+      f = (v) => v.toFixed(1)
+    if (x.T === "t") {
+      const p = px(...x.p)
+      return `<g data-an="${x.k}" class="anG">${x.t
+        .split("\n")
+        .map((t, i) => `<text x="${f(p[0])}" y="${f(p[1] + i * 18)}" font-size="14" font-weight="600" fill="${co}" stroke="${bg}" stroke-width="4" paint-order="stroke" stroke-linejoin="round">${esc(t)}</text>`)
+        .join("")}</g>`
+    }
+    const g = cotG(x.a, x.b, x.o || 0),
+      A2 = px(...g.a),
+      B2 = px(...g.b),
+      a = px(...x.a),
+      b = px(...x.b)
+    let an = (Math.atan2(B2[1] - A2[1], B2[0] - A2[0]) * 180) / PI
+    if (an > 90.01 || an < -89.99) an += 180
+    const m = [(A2[0] + B2[0]) / 2, (A2[1] + B2[1]) / 2],
+      t = (p) => `M${f(p[0] - 4)} ${f(p[1] + 4)}l8 -8`
+    return `<g data-an="${x.k}" class="anG"><path d="M${f(A2[0])} ${f(A2[1])}L${f(B2[0])} ${f(B2[1])}" stroke="transparent" stroke-width="16" fill="none"/><path d="M${f(a[0])} ${f(a[1])}L${f(A2[0])} ${f(A2[1])}M${f(b[0])} ${f(b[1])}L${f(B2[0])} ${f(B2[1])}" stroke="${co}" stroke-width="0.8" opacity=".6" fill="none"/><path d="M${f(A2[0])} ${f(A2[1])}L${f(B2[0])} ${f(B2[1])}${t(A2)}${t(B2)}" stroke="${co}" stroke-width="${on ? 2.2 : 1.3}" fill="none"/><text transform="translate(${f(m[0])} ${f(m[1])}) rotate(${f(an)})" y="-5" text-anchor="middle" font-size="13" font-weight="600" fill="${co}" stroke="${bg}" stroke-width="4" paint-order="stroke" stroke-linejoin="round">${n2(g.L)}</text></g>`
+  }
+  {
+    // en planta van en una capa propia, en píxeles, por encima de todo
+    const s = document.createElementNS(NS, "svg")
+    s.id = "anS"
+    s.setAttribute("aria-hidden", "true")
+    $("svg").after(s)
+  }
+  const pinAn = pinta
+  pinta = function () {
+    pinAn()
+    const s = $("anS"),
+      v = CA.not !== false && !esc3 && !CA.sd && !esN && esA() === "M" ? anV() : []
+    s.innerHTML = v.map((x) => anD(x, pX, anU === x.k)).join("")
+  }
+  const capAn = capaC
+  capaC = function () {
+    capAn()
+    if (!enC() || CA.not === false || CA.sd) return
+    const h = anV()
+      .map((x) => anD(x, pxC, anU === x.k))
+      .join("")
+    if (h) $("cs").insertAdjacentHTML("beforeend", h)
+  }
+  const refAn = () => (esc3 ? dib3() : redib())
+  // de una medición ya hecha a cotas guardadas: una por tramo
+  function anMed(l) {
+    if (l.length < 2) return
+    marca()
+    for (let i = 1; i < l.length; i++) {
+      if (lar(pt2(l[i - 1], l[i])) < 0.02) continue
+      AN.push({ k: seq++, T: "c", ...(cv != null ? { c: cv } : { l: nl }), a: l[i - 1].slice(0, 2).map(r4), b: l[i].slice(0, 2).map(r4), o: 0 })
+    }
+    CA.not = true
+    cambio()
+    avisar("Quedó como cota. Arrastrala para separarla, tocala para borrarla.")
+  }
+  const barAn = barra
+  barra = function () {
+    barAn()
+    if (!dib || !dib.me || dib.p.length < 2) return
+    const b = document.createElement("button")
+    b.textContent = "Dejar como cota"
+    b.onclick = () => {
+      const l = dib.p
+      finDib()
+      anMed(l)
+    }
+    $("dC").before(b)
+  }
+  const barAg = barraGC
+  barraGC = function () {
+    barAg()
+    if (!gC || !gC.me || gC.p.length < 2) return
+    const b = document.createElement("button")
+    b.textContent = "Dejar como cota"
+    b.onclick = () => {
+      const l = gC.p
+      finGC()
+      anMed(l)
+    }
+    $("dC").before(b)
+  }
+  function pideT(t, v) {
+    return new Promise((r) => {
+      const q = $("preg")
+      let o = null
+      q.innerHTML = `<h2>${esc(t)}</h2><textarea id="pTx" rows="3" maxlength="400" aria-label="Texto">${esc(v || "")}</textarea><div class="fila"><button id="pSi" class="pri">Listo</button><button id="pNo">Cancelar</button></div>`
+      $("pSi").onclick = () => {
+        o = $("pTx").value.trim()
+        q.close()
+      }
+      $("pNo").onclick = () => q.close()
+      q.onclose = () => r(o)
+      q.showModal()
+      $("pTx").focus()
+    })
+  }
+  {
+    const b = document.createElement("button")
+    b.id = "bTxt"
+    b.textContent = "Texto"
+    b.title = "Escribir una nota en la planta o en el corte"
+    $("bMe").after(b)
+    b.onclick = async () => {
+      if (esc3 && !enC()) return avisar("Los textos van en Planta o en un corte 2D.")
+      const t = await pideT("Texto")
+      if (!t) return
+      marca()
+      const x = { k: seq++, T: "t", ...(cv != null ? { c: cv } : { l: nl }), p: (cv != null ? [oc.x, oc.y] : mun(W / 2, A / 2)).map(r4), t }
+      AN.push(x)
+      CA.not = true
+      anU = x.k
+      cambio()
+      avisar("Arrastralo a su lugar.")
+    }
+    // arrastrar o tocar una cota o un texto
+    let d = null
+    const ini9 = (e, s) => {
+        const g = e.target.closest && e.target.closest("[data-an]")
+        if (!g || e.button || modo !== "ed" || dib || gC) return
+        const x = AN.find((q) => q.k === +g.dataset.an)
+        if (!x) return
+        e.stopPropagation()
+        d = { x, id: e.pointerId, x0: e.clientX, y0: e.clientY, ft: foto(), o: JSON.parse(JSON.stringify(x)), mov: 0, pl: s === $("anS") }
+        anU = x.k
+        s.setPointerCapture(e.pointerId)
+        refAn()
+      },
+      mue9 = (e) => {
+        if (!d || e.pointerId !== d.id) return
+        e.stopPropagation()
+        const D = [e.clientX - d.x0, e.clientY - d.y0]
+        if (!d.mov && Math.hypot(...D) < 4) return
+        d.mov = 1
+        const v = d.pl ? iV(D[0] / V.z, D[1] / V.z) : [D[0] / oc.z, -D[1] / oc.z],
+          x = d.x
+        if (x.T === "t") x.p = [r4(d.o.p[0] + v[0]), r4(d.o.p[1] + v[1])]
+        else {
+          const n = cotG(x.a, x.b, 0).n
+          x.o = r2((d.o.o || 0) + v[0] * n[0] + v[1] * n[1])
+        }
+        refAn()
+      },
+      fin9 = async (e) => {
+        if (!d || e.pointerId !== d.id) return
+        e.stopPropagation()
+        const q = d
+        d = null
+        if (q.mov) {
+          marca(q.ft)
+          anU = null
+          return cambio()
+        }
+        const x = q.x,
+          o = await elige(x.T === "t" ? "Texto" : `Cota de ${n2(cotG(x.a, x.b, 0).L)} m`, x.T === "t" ? x.t : "Mide entre los puntos donde la pusiste. No cambia sola si movés las piezas.", [
+            ...(x.T === "t" ? [["e", "Cambiar el texto"]] : []),
+            ["b", x.T === "t" ? "Borrar el texto" : "Borrar la cota"],
+            ["c", "Dejar como está"],
+          ])
+        anU = null
+        if (o === "b") {
+          marca()
+          AN = AN.filter((y) => y.k !== x.k)
+          return cambio()
+        }
+        if (o === "e") {
+          const t = await pideT("Texto", x.t)
+          if (t) {
+            marca()
+            const y = AN.find((y) => y.k === x.k)
+            if (y) y.t = t
+            return cambio()
+          }
+        }
+        refAn()
+      }
+    for (const s of [$("anS"), $("cs")]) {
+      s.addEventListener("pointerdown", (e) => ini9(e, s))
+      s.addEventListener("pointermove", mue9)
+      s.addEventListener("pointerup", fin9)
+      s.addEventListener("pointercancel", fin9)
+    }
+  }
+  // ===== láminas: hojas A3 y A4 a escala, con rótulo, que salen en un PDF
+  // Se guardan aparte de la alternativa (dato "laminas:<id>"), así una bloqueada se puede imprimir y lo que se prueba no las toca.
+  // LM: { au autores, no nota, l: [{ k, n título, z A3|A4, o h|v, d: [{ k, t p planta | c corte | e 3D | t tabla, f marco en mm, e escala, c centro, rv giro, ... }] }] }
+  let LM = null,
+    LMb = "",
+    LMi = "",
+    lmS = 0, // lámina a la vista
+    lmD = 0, // dibujo elegido
+    lmC = new Map(), // cortes y vistas 3D ya calculados
+    lmT = 0,
+    lmO = null
+  const AUT = "Tomás Pigozzi, TCN. Conrado González",
+    NOT = "Anteproyecto en estudio. Superficies y medidas de prediseño, sin precisión de obra.",
+    ESCS = [50, 100, 200, 250, 500, 750, 1000, 1250, 1500, 2000],
+    // qué se ve de entrada en cada dibujo
+    VP = { exi: 1, dm: 0, lim: 1, sim: 1, tx: 2, co: 1, ca: 1, cor: 0, tr: 0, fi: 1, col: 1 },
+    VC = { exi: 1, dm: 0, lim: 1, niv: 1, vi: 1, iso: 0, co: 1, col: 1 },
+    lmH = (s) => {
+      const [a, b] = s.z === "A3" ? [420, 297] : [297, 210]
+      return s.o === "v" ? [b, a] : [a, b]
+    },
+    lmR = (s) => (s.z === "A3" ? 26 : 22),
+    // lugar libre para dibujar: x, y, ancho, alto
+    lmA = (s) => {
+      const [w, h] = lmH(s)
+      return [8, 18, w - 16, h - 18 - lmR(s) - 14]
+    }
+  const lmHoy = () => new Date()
+  function lmGuarda() {
+    clearTimeout(lmT)
+    lmT = setTimeout(async () => {
+      if (!LM) return
+      const id = LMi,
+        cl = "laminas:" + id
+      try {
+        if (!WEB) return localStorage.setItem(cl, JSON.stringify(LM))
+        // junta con lo que haya guardado el otro
+        const r = await WEB.nube.dato(cl)
+        const m0 = JSON.stringify(LM)
+        let s = m0
+        if (r && r !== LMb) s = JSON.stringify({ ...LM, l: unoL((LMb ? JSON.parse(LMb) : { l: [] }).l, LM.l, JSON.parse(r).l) })
+        await WEB.nube.cargaDato(cl, s)
+        LMb = s
+        // lo que trajo el otro entra sin pisar lo que se cambió mientras se guardaba
+        if (LM && id === LMi && s !== m0) {
+          LM = { ...LM, l: unoL(JSON.parse(m0).l, LM.l, JSON.parse(s).l) }
+          lmS = Math.min(lmS, LM.l.length - 1)
+          lmUI()
+        }
+        lmEst("Guardado")
+      } catch (e) {
+        lmEst("Sin conexión: no se guardó")
+      }
+    }, 700)
+  }
+  const lmEst = (t) => $("lmE") && ($("lmE").textContent = t)
+  // ---------- dibujos nuevos
+  const lmK = () => Date.now() * 1000 + Math.floor(Math.random() * 1000)
+  function lmCentro(d) {
+    if (d.t === "p") {
+      const r = d.rv || 0,
+        q = G.mz.map((p) => rot(p, [0, 0], r)),
+        b = caja(q)
+      return [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]
+    }
+    if (d.t === "c") {
+      const c = corC(d.cv)
+      if (!c) return [0, 0]
+      return [planoC(c).L / 2 + 3, -(altoC() + Math.min(0, cota(N[0]))) / 2]
+    }
+    return [0, 0]
+  }
+  // la escala más grande de la lista en la que entra completo
+  function lmEsc(d) {
+    let w = 1,
+      h = 1
+    if (d.t === "p") {
+      const b = caja(G.mz.map((p) => rot(p, [0, 0], d.rv || 0)))
+      w = b[2] - b[0]
+      h = b[3] - b[1]
+    } else if (d.t === "c") {
+      const c = corC(d.cv)
+      if (c) w = planoC(c).L + 16
+      h = altoC() - Math.min(0, cota(N[0])) + 4
+    }
+    const m = Math.max((w * 1000) / d.f[2], (h * 1000) / d.f[3])
+    return ESCS.find((e) => e >= m) || Math.ceil(m / 500) * 500
+  }
+  function lmDib(t, x = {}, f) {
+    const d = { k: lmK(), t, f, v: t === "p" ? { ...VP } : t === "c" ? { ...VC } : {}, ...x }
+    if (t === "p") d.rv = UI.rv || 0
+    if (t === "p" || t === "c") {
+      d.c = lmCentro(d)
+      d.e = lmEsc(d)
+    } else if (t === "e") (d.c = [0, 0]), (d.e = 100)
+    return d
+  }
+  function lmNueva(t, x, z = "A3") {
+    const s = { k: lmK(), n: "", z, o: "h", d: [] }
+    s.d.push(lmDib(t, x, lmA(s)))
+    return s
+  }
+  const lmNom = (d) => (d.t === "p" ? (d.l === 0 ? "Planta baja" : "Planta " + nom(d.l).toLowerCase()) : d.t === "c" ? (corC(d.cv) ? nomC(corC(d.cv)) : "Corte borrado") : d.t === "e" ? (ES3.find((e) => e.k === d.es) || { n: "Vista 3D" }).n : "Superficies y público"),
+    lmTi = (s) => s.n || (s.d[0] ? lmNom(s.d[0]) : "Lámina")
+  function lmJuego(z) {
+    const l = []
+    for (let i = N[0]; i <= N[1]; i++) if (P.some((p) => lp(p) === i)) l.push(lmNueva("p", { l: i }, z))
+    for (const c of CT) l.push(lmNueva("c", { cv: c.k }, z))
+    for (const k of Object.keys(AF)) l.push(lmNueva("c", { cv: "f" + k }, z))
+    for (const e of ES3) l.push(lmNueva("e", { es: e.k }, z))
+    l.push(lmNueva("t", {}, z))
+    return l
+  }
+  // ---------- la hoja como lista de figuras en milímetros. De acá salen la vista previa y el PDF
+  // figura: { p puntos, cl cerrada, f relleno, fo opacidad, s trazo, w ancho, da guiones } | { t texto, x, y, h alto, c color, b negrita, an ancla, r giro } | { im imagen } | { rec recorte } | { fin }
+  const medT = (() => {
+    let c
+    return (t, h, b) => {
+      c = c || document.createElement("canvas").getContext("2d")
+      c.font = `${b ? "bold " : ""}100px Arial, Helvetica, "Liberation Sans", sans-serif`
+      return (c.measureText(t).width * h) / 100
+    }
+  })()
+  const osco = (h) => {
+    const [r, g, b] = rgbC(h)
+    return r * 0.3 + g * 0.59 + b * 0.11 < 140
+  }
+  // corre algo con otras capas y piezas, y deja todo como estaba
+  function lmCon(d, fn) {
+    const C0 = { ...CA },
+      E0 = EO,
+      P0 = P,
+      u = [UI.dm, nl, hi, esN]
+    try {
+      const o = new Set(d.oc || [])
+      if (o.size) P = P.filter((p) => !o.has(p.k))
+      Object.assign(CA, { exi: !!d.v.exi, lim: !!d.v.lim, sim: d.v.sim !== 0, sd: false, gui: false, urb: false, cor: false, not: false, iso: false })
+      UI.dm = !!d.v.dm
+      hi = null
+      esN = 0
+      return fn()
+    } finally {
+      Object.assign(CA, C0)
+      EO = E0
+      P = P0
+      ;[UI.dm, nl, hi, esN] = u
+    }
+  }
+  const gris = (c) => {
+    const [r, g, b] = rgbC(c),
+      v = Math.round(r * 0.3 + g * 0.59 + b * 0.11)
+        .toString(16)
+        .padStart(2, "0")
+    return "#" + v + v + v
+  }
+  function lmPlanta(d, o) {
+    const [fx, fy, fw, fh] = d.f,
+      s = 1000 / d.e,
+      cx9 = fx + fw / 2,
+      cy9 = fy + fh / 2,
+      r = d.rv || 0,
+      v = d.v,
+      X = (p) => {
+        const q = r ? rot(p, [0, 0], r) : p
+        return [cx9 + (q[0] - d.c[0]) * s, cy9 + (q[1] - d.c[1]) * s]
+      },
+      L = (l, x) => o.push({ p: l.map(X), ...x }),
+      co = (c) => (v.col ? c : gris(c))
+    lmCon(d, () => {
+      if (v.ca) {
+        for (const p of G.ve) L(p, { cl: 1, f: "#dcdce3", fo: 0.55, s: "#b9b9c4", w: 0.1 })
+        L(G.plz, { cl: 1, f: v.col ? "#cfe3bd" : "#e4e4e4", fo: 0.7 })
+      }
+      EO = { q: "n", ex: !!v.exi, ur: false }
+      if (v.tr)
+        for (let l = N[0]; l < d.l; l++) {
+          nl = l
+          for (const p of P) if (lp(p) === l) L(cir3(p), { cl: 1, s: "#8b8f9e", w: 0.13, da: [1.2, 0.8] })
+        }
+      // la cancha ubica a los demás niveles
+      const ch9 = P.find((p) => p.e === CANCHA)
+      if (ch9 && lp(ch9) !== d.l) L(cir3(ch9), { cl: 1, s: "#8b8f9e", w: 0.2, da: [2.4, 1] })
+      nl = d.l
+      const l = plano(0)
+      for (const e of l) {
+        if (/_TEXTOS$/.test(e.L)) continue
+        const m = /_(MASAS|FILAS|PASILLOS|VOMITORIOS|SIMBOLOS)$/.exec(e.L),
+          q = m && m[1]
+        if (!v.fi && q && /FILAS|PASILLOS|VOMITORIOS/.test(q)) continue
+        if (q === "SIMBOLOS" && !v.sim) continue
+        if (e.L === "LIMITE_MANZANA" && !v.lim) continue
+        const x =
+          e.L === "LIMITE_MANZANA"
+            ? { s: v.col ? "#E20613" : "#222222", w: 0.4, da: [5, 1.4, 0.8, 1.4] }
+            : /^EXISTENTE/.test(e.L)
+              ? { f: co(e.c), fo: 0.16, s: co(e.c), w: 0.13, ...(/DEMOLER/.test(e.L) ? { da: [1.4, 0.9] } : {}) }
+              : q === "MASAS"
+                ? { f: v.col ? e.c : "#b4b4ba", fo: v.col ? 0.6 : 0.4, s: "#1b1c22", w: 0.25 }
+                : q === "FILAS"
+                  ? { s: "#1b1c22", w: 0.05 }
+                  : q === "PASILLOS"
+                    ? { f: "#ffffff", fo: 0.85 }
+                    : q === "VOMITORIOS"
+                      ? { f: "#ffffff", fo: 1, s: "#1b1c22", w: 0.2 }
+                      : { s: co(e.c), w: Math.min(0.5, 0.16 * (e.w || 1)), ...(e.f ? { f: co(e.c), fo: e.f } : {}) }
+        L(e.p, { cl: e.cl, ...x })
+      }
+      if (v.ca && d.e <= 2500)
+        for (const c of [...G.ca, ...(d.e <= 1000 ? G.cp : [])]) {
+          const p = X([c[1], c[2]])
+          let g = c[3] + r
+          g = ((((g + 90) % 180) + 180) % 180) - 90
+          o.push({ t: c[0], x: p[0], y: p[1], h: Math.min(3, 2600 / d.e + 0.6), c: "#5b5d68", an: "m", r: g, hb: 1 })
+        }
+      // nombres: entran en la pieza o no se ponen
+      if (+v.tx)
+        for (const p of [...P].filter((p) => lp(p) === d.l).sort((a, b) => b.m - a.m)) {
+          const q = cir3(p).map(X),
+            c = X([p.x, p.y]),
+            b = caja(q),
+            w = p.f === "r" ? Math.max(...dims(p)) * s : b[2] - b[0],
+            h = p.f === "r" ? Math.min(...dims(p)) * s : b[3] - b[1],
+            t = [E[p.e].n, ...(+v.tx > 1 ? [n2(p.m) + " m²"] : []), ...(+v.tx > 2 && pide(p.e) ? [n0.format(pubN(p)) + " personas"] : [])],
+            nf9 = v.fi && p.gr && tbF(p)
+          let g = 0
+          if (p.f === "r") {
+            const D = dims(p)
+            g = p.g + r + (D[1] > D[0] ? 90 : 0)
+            g = ((((g + 90) % 180) + 180) % 180) - 90
+          }
+          let H2 = Math.min(3, (h * 0.8) / (t.length * 1.25))
+          const an = Math.max(...t.map((x, i) => medT(x, 1, !i)))
+          H2 = Math.min(H2, (w * 0.92) / an)
+          if (H2 < 1.3) continue
+          const cl = v.col && !nf9 && osco(hexC(colE(p.e))) ? "#ffffff" : "#111111",
+            a = rad(g)
+          t.forEach((x, i) => {
+            const y = (i - (t.length - 1) / 2) * H2 * 1.25 + H2 * 0.35
+            o.push({ t: x, x: c[0] - Math.sin(a) * y, y: c[1] + Math.cos(a) * y, h: H2, c: cl, b: !i, an: "m", r: g, hb: nf9 ? 1 : 0 })
+          })
+        }
+      if (v.cor)
+        for (const c of CT) {
+          const P0 = planoC(c),
+            a = X(c.a),
+            b = X(c.b),
+            u = pt2(a, b),
+            D = lar(u) || 1,
+            w = rot(P0.d, [0, 0], r)
+          o.push({ p: [a, b], s: "#111111", w: 0.35, da: [6, 1.5, 1, 1.5] })
+          for (const [q, k] of [
+            [a, -1],
+            [b, 1],
+          ]) {
+            const m = [q[0] + (u[0] / D) * 4 * k, q[1] + (u[1] / D) * 4 * k]
+            o.push({ p: Array.from({ length: 24 }, (_, i) => [m[0] + 2.8 * Math.cos((i * PI) / 12), m[1] + 2.8 * Math.sin((i * PI) / 12)]), cl: 1, f: "#ffffff", fo: 1, s: "#111111", w: 0.3 }, { t: c.n, x: m[0], y: m[1] + 1.1, h: 3, b: 1, an: "m", c: "#111111" })
+            o.push({ p: [[m[0] + w[0] * 5.4, m[1] + w[1] * 5.4], [m[0] + w[0] * 3 - w[1] * 1.6, m[1] + w[1] * 3 + w[0] * 1.6], [m[0] + w[0] * 3 + w[1] * 1.6, m[1] + w[1] * 3 - w[0] * 1.6]], cl: 1, f: "#111111", fo: 1 })
+          }
+        }
+      if (v.co) for (const x of AN) if (x.c == null && x.l === d.l) lmCota(x, X, o)
+    })
+    // norte
+    const n = rot([0, -1], [0, 0], r),
+      c = [fx + fw - 11, fy + fh - 11],
+      m = [-n[1], n[0]]
+    o.push(
+      { p: Array.from({ length: 32 }, (_, i) => [c[0] + 6 * Math.cos((i * PI) / 16), c[1] + 6 * Math.sin((i * PI) / 16)]), cl: 1, f: "#ffffff", fo: 0.9, s: "#111111", w: 0.2 },
+      { p: [[c[0] + n[0] * 5.4, c[1] + n[1] * 5.4], [c[0] + m[0] * 2, c[1] + m[1] * 2], [c[0] - m[0] * 2, c[1] - m[1] * 2]], cl: 1, f: "#E20613", fo: 1 },
+      { t: "N", x: c[0] + n[0] * 8, y: c[1] + n[1] * 8 + 1, h: 2.8, b: 1, an: "m", c: "#111111" },
+    )
+  }
+  function lmCota(x, X, o) {
+    if (x.T === "t") {
+      const p = X(x.p)
+      x.t.split("\n").forEach((t, i) => o.push({ t, x: p[0], y: p[1] + i * 3.4, h: 2.7, c: "#111111", hb: 1 }))
+      return
+    }
+    const g = cotG(x.a, x.b, x.o || 0),
+      [A2, B2, a, b] = [g.a, g.b, x.a, x.b].map(X)
+    let an = (Math.atan2(B2[1] - A2[1], B2[0] - A2[0]) * 180) / PI
+    if (an > 90.01 || an < -89.99) an += 180
+    const n = [Math.sin(rad(an)), -Math.cos(rad(an))],
+      k = { s: "#111111", w: 0.13 }
+    o.push({ p: [A2, B2], ...k }, { p: [a, A2], s: "#777777", w: 0.09 }, { p: [b, B2], s: "#777777", w: 0.09 })
+    for (const q of [A2, B2]) o.push({ p: [[q[0] - 0.8, q[1] + 0.8], [q[0] + 0.8, q[1] - 0.8]], s: "#111111", w: 0.3 })
+    o.push({ t: n2(g.L), x: (A2[0] + B2[0]) / 2 + n[0] * 0.8, y: (A2[1] + B2[1]) / 2 + n[1] * 0.8, h: 2.3, c: "#111111", an: "m", r: an, hb: 1 })
+  }
+  // clave de lo que ya se calculó: si no cambió nada de lo que se ve, no se vuelve a hacer
+  const lmCl = (d) => foto() + "|" + [d.cv, d.es, d.v.exi, d.v.dm, d.v.lim, d.v.iso, (d.oc || []).join()].join("|")
+  async function lmCorteL(d) {
+    const k = "c" + lmCl(d)
+    if (lmC.has(k)) return lmC.get(k)
+    const o = lmCon
+    let r = null
+    // las capas tienen que quedar puestas mientras se arma el 3D
+    const C0 = { ...CA },
+      P0 = P,
+      u = UI.dm,
+      S0 = [sel, si, pa, xb],
+      m0 = [...ms],
+      mq0 = UI.mq
+    try {
+      const oc9 = new Set(d.oc || [])
+      if (oc9.size) P = P.filter((p) => !oc9.has(p.k))
+      Object.assign(CA, { exi: !!d.v.exi, lim: !!d.v.lim, sim: true, sd: false, gui: false, not: false, iso: false })
+      UI.dm = !!d.v.dm
+      UI.mq = false
+      sel = si = pa = xb = null
+      ms.clear()
+      await abreC(d.cv, "2")
+      encuadraC()
+      const v = vectorC()
+      r = { l: v.l, iso: d.v.iso ? dibI(cx, (a, b) => [a * 40, -b * 40], 40) : "" }
+    } finally {
+      Object.assign(CA, C0)
+      P = P0
+      UI.dm = u
+      UI.mq = mq0
+      ;[sel, si, pa, xb] = S0
+      m0.forEach((x) => ms.add(x))
+    }
+    if (lmC.size > 24) lmC.delete(lmC.keys().next().value)
+    lmC.set(k, r)
+    return o && r
+  }
+  async function lmCorte(d, o) {
+    if (!corC(d.cv)) return o.push({ t: "Este corte ya no existe en la alternativa.", x: d.f[0] + d.f[2] / 2, y: d.f[1] + d.f[3] / 2, h: 4, c: "#E20613", an: "m" })
+    const R = await lmCorteL(d),
+      s = 1000 / d.e,
+      v = d.v,
+      X = (p) => [d.f[0] + d.f[2] / 2 + (p[0] - d.c[0]) * s, d.f[1] + d.f[3] / 2 + (p[1] - d.c[1]) * s],
+      co = (c) => (v.col ? c : gris(c)),
+      ord = (e) => (/^NIVELES|TERRENO|LIMITE/.test(e.L) ? 0 : /^VISTA/.test(e.L) ? 1 : 2)
+    for (const e of [...R.l].sort((a, b) => ord(a) - ord(b))) {
+      if (/^VISTA/.test(e.L) && !v.vi) continue
+      if (/^NIVELES/.test(e.L) && !v.niv) continue
+      if (e.t) {
+        const p = X(e.p[0])
+        o.push({ t: e.t, x: Math.min(p[0], d.f[0] + d.f[2] - 1), y: p[1] - 0.6, h: 2.3, c: "#333333", an: "e", hb: 1 })
+        continue
+      }
+      const x =
+        e.L === "TERRENO"
+          ? { s: "#111111", w: 0.7 }
+          : e.L === "NIVELES"
+            ? { s: "#8b8f9e", w: 0.13, da: [4, 1.2, 0.8, 1.2] }
+            : e.L === "LIMITE_MUNICIPAL"
+              ? { s: v.col ? "#E20613" : "#222222", w: 0.3, da: [4, 1.2, 0.8, 1.2] }
+              : /^VISTA/.test(e.L)
+                ? { s: /DEMOLER/.test(e.L) ? co("#E20613") : /EXISTENTE/.test(e.L) ? "#9a9da8" : "#4a4c56", w: 0.11 }
+                : { s: "#111111", w: e.L === "CORTE_EXISTENTE" ? 0.35 : 0.5, ...(e.cl ? { f: v.col ? e.c : "#55565c", fo: e.f } : {}) }
+      o.push({ p: e.p.map(X), cl: e.cl, ...x })
+    }
+    if (R.iso) lmSvg(R.iso, (x, y) => X([x / 40, y / 40]), s / 40, o)
+    if (v.co) for (const x of AN) if (x.c === d.cv) lmCota(x, (p) => X([p[0], -p[1]]), o)
+  }
+  // pasa el dibujo de la isóptica, que es SVG, a figuras de la hoja
+  function lmSvg(h, X, k, o) {
+    const s = new DOMParser().parseFromString(`<svg xmlns="http://www.w3.org/2000/svg">${h}</svg>`, "image/svg+xml").documentElement
+    const va = (e, w) => {
+      for (const n of [...e.children]) {
+        const g = (a) => n.getAttribute(a),
+          op = w.op * (g("opacity") ? +g("opacity") : 1),
+          st = g("stroke") || w.st,
+          fi = g("fill") || w.fi
+        if (n.tagName === "g") {
+          va(n, { op, st, fi })
+          continue
+        }
+        const nada = (c) => !c || c === "none" || c === "transparent"
+        if (n.tagName === "circle") {
+          if (nada(fi) && nada(st)) continue
+          const [x, y, r] = ["cx", "cy", "r"].map((a) => +g(a)),
+            c = X(x, y)
+          o.push({ p: Array.from({ length: 16 }, (_, i) => [c[0] + r * k * Math.cos((i * PI) / 8), c[1] + r * k * Math.sin((i * PI) / 8)]), cl: 1, ...(nada(fi) ? {} : { f: hexC(fi), fo: op }), ...(nada(st) ? {} : { s: hexC(st), w: 0.2 }) })
+        } else if (n.tagName === "path") {
+          let l = null,
+            x = 0,
+            y = 0
+          const W2 = Math.max(0.09, Math.min(1.2, (+g("stroke-width") || 1) * k * (op < 0.6 ? 0.6 : 1))),
+            fin = () => l && l.length > 1 && o.push({ p: l, s: hexC(st), w: W2, op })
+          for (const m of g("d").matchAll(/([MLHVhv])([^MLHVhv]*)/g)) {
+            const v = m[2].trim().split(/[\s,]+/).map(Number)
+            if (m[1] === "M") fin(), (l = []), ([x, y] = v)
+            else if (m[1] === "L") [x, y] = v
+            else if (m[1] === "h") x += v[0]
+            else if (m[1] === "v") y += v[0]
+            else if (m[1] === "H") x = v[0]
+            else y = v[0]
+            l.push(X(x, y))
+          }
+          fin()
+        } else if (n.tagName === "text") {
+          const p = X(+g("x"), +g("y"))
+          const h2 = Math.max(1.1, Math.min(2.4, 12 * k))
+          if (12 * k > 0.7) o.push({ t: n.textContent, x: p[0], y: p[1], h: h2, c: hexC(fi), an: { middle: "m", end: "e" }[g("text-anchor")], hb: 1 })
+        }
+      }
+    }
+    va(s, { op: 1, st: "none", fi: "none" })
+  }
+  async function lm3D(d, o) {
+    const e = ES3.find((x) => x.k === d.es),
+      [fx, fy, fw, fh] = d.f
+    if (!e) return o.push({ t: "Esta escena ya no existe en la alternativa.", x: fx + fw / 2, y: fy + fh / 2, h: 4, c: "#E20613", an: "m" })
+    const k = "e" + foto() + d.es + (d.oc || []).join()
+    let im = lmC.get(k)
+    if (!im) {
+      const P0 = P
+      try {
+        const oc9 = new Set(d.oc || [])
+        if (oc9.size) P = P.filter((p) => !oc9.has(p.k))
+        if (cv != null) dos()
+        await abreE(d.es)
+        const b = await captura()
+        if (!b) return
+        const i = await createImageBitmap(b),
+          c = document.createElement("canvas")
+        c.width = i.width
+        c.height = i.height
+        const g = c.getContext("2d")
+        g.fillStyle = "#fff"
+        g.fillRect(0, 0, c.width, c.height)
+        g.drawImage(i, 0, 0)
+        im = { w: i.width, h: i.height, u: c.toDataURL("image/jpeg", 0.92) }
+      } finally {
+        P = P0
+      }
+      lmC.set(k, im)
+    }
+    // entra completa; con acercamiento, se recorta
+    const q = Math.min(fw / im.w, fh / im.h) * ((d.e || 100) / 100),
+      w = im.w * q,
+      h = im.h * q
+    o.push({ im, x: fx + fw / 2 - w / 2 + d.c[0], y: fy + fh / 2 - h / 2 + d.c[1], w, h })
+  }
+  function lmTabla(d, o) {
+    const [fx, fy, fw, fh] = d.f,
+      sec = PR.p.map((s) => ({ n: s.n, a: P.reduce((a, p) => a + (E[p.e].u.s === s ? p.m : 0), 0), m: s.m })).filter((x) => x.a > 0.005),
+      tr = tribunas(),
+      nT = Math.max(sec.length + 2, tr.length + 4),
+      v = fw > fh,
+      ro = v ? nT : sec.length + tr.length + 7,
+      h = Math.min(9, (fh - 4) / (ro + 1)),
+      H2 = Math.min(3.6, h * 0.5),
+      cw = v ? (fw - 12) / 2 : fw,
+      fila = (x, y, w, c, b, li) => {
+        const z = [0, 0.52, 0.76, 1]
+        c.forEach((t, i) => {
+          if (t == null) return
+          let u = String(t),
+            q = H2
+          const mx = i ? w * 0.23 : w * 0.54
+          while (medT(u, q, b) > mx && q > H2 * 0.72) q *= 0.95
+          while (medT(u, q, b) > mx && u.length > 4) u = u.slice(0, -2).trimEnd() + "…"
+          o.push({ t: u, x: x + (i ? w * z[i] : 0), y: y + h * 0.66, h: q, b, c: "#111111", an: i ? "e" : undefined })
+        })
+        o.push({ p: [[x, y + h], [x + w, y + h]], s: li ? "#E20613" : "#cfd0d8", w: li ? 0.4 : 0.12 })
+      },
+      sg9 = (n) => (Math.abs(n) < 0.5 ? "=" : (n > 0 ? "+" : "−") + n0.format(Math.abs(n)))
+    let y = fy + 2
+    fila(fx, y, cw, ["Superficies por sector (m²)", "Asignado", "Programa", "Diferencia"], 1, 1)
+    for (const s of sec) fila(fx, (y += h), cw, [s.n, n0.format(s.a), n0.format(s.m), sg9(s.a - s.m)])
+    const sa = sec.reduce((a, s) => a + s.a, 0)
+    fila(fx, (y += h), cw, ["Total asignado", n0.format(sa), n0.format(TOT), sg9(sa - TOT)], 1)
+    if (tr.length) {
+      const x = v ? fx + cw + 12 : fx
+      y = v ? fy + 2 : y + h * 2
+      fila(x, y, cw, ["Público del estadio", "Nivel", "Sup. (m²)", "Personas"], 1, 1)
+      for (const t of tr) fila(x, (y += h), cw, [t.n, t.nv, n0.format(t.m), n0.format(t.g)])
+      const g = tr.reduce((a, t) => a + t.g, 0)
+      fila(x, (y += h), cw, ["Total", "", n0.format(tr.reduce((a, t) => a + t.m, 0)), n0.format(g)], 1)
+      if (PLZ1.total) fila(x, (y += h), cw, ["Programa", "", "", n0.format(PLZ1.total)]), fila(x, (y += h), cw, ["Diferencia", "", "", sg9(g - PLZ1.total)], 1)
+      o.push({ t: "Gradas con filas: lugares contados. Las demás: m² por lugar del programa.", x, y: y + h * 1.7, h: H2 * 0.85, c: "#5b5d68" })
+    }
+  }
+  let lmLogo = null
+  const logoL = () =>
+    (lmLogo =
+      lmLogo ||
+      new Promise((r) => {
+        const i = new Image()
+        i.onload = () => {
+          const c = document.createElement("canvas"),
+            k = Math.min(1, 500 / i.height)
+          c.width = Math.round(i.width * k)
+          c.height = Math.round(i.height * k)
+          const g = c.getContext("2d")
+          g.fillStyle = "#fff"
+          g.fillRect(0, 0, c.width, c.height)
+          g.drawImage(i, 0, 0, c.width, c.height)
+          r({ w: c.width, h: c.height, u: c.toDataURL("image/jpeg", 0.95) })
+        }
+        i.onerror = () => r(null)
+        i.src = document.querySelector("header img").src
+      }))
+  // rótulo: banda roja arriba y ficha abajo, con la gráfica de las láminas ya publicadas
+  async function lmRot(s, n, tot, o) {
+    const [w, h] = lmH(s),
+      R = lmR(s),
+      ch = s.z === "A4",
+      a = act(),
+      y0 = h - 8 - R,
+      k = ch ? 0.86 : 1,
+      f = lmHoy(),
+      fe = f.toLocaleDateString("es-AR", { day: "2-digit", month: "2-digit", year: "numeric" }) + ", " + f.toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hour12: false }),
+      T9 = (t, x, y, h9, c, b, an) => o.push({ t, x, y, h: h9, c, b, an }),
+      cab = (t, m) => {
+        let u = t
+        return (h9, b) => {
+          while (medT(u, h9, b) > m && u.length > 4) u = u.slice(0, -2).trimEnd() + "…"
+          return u
+        }
+      }
+    o.push({ p: [[8, 6], [w - 8, 6], [w - 8, 12.5], [8, 12.5]], cl: 1, f: "#E20613", fo: 1 })
+    T9("CLUB ATLÉTICO UNIÓN DE SANTA FE  ·  PLAN INTEGRAL CAU 2026", 11, 10.4, 3 * k, "#ffffff", 1)
+    T9(`LÁMINA ${String(n).padStart(2, "0")} / ${String(tot).padStart(2, "0")}`, w - 11, 10.4, 3 * k, "#ffffff", 1, "e")
+    o.push({ p: [[8, y0], [w - 8, y0]], s: "#E20613", w: 0.6 })
+    const L = await logoL(),
+      wl = L ? ((R - 8) * L.w) / L.h : 0,
+      xl = w - 8 - Math.max(wl, 22),
+      ut = xl - 8 - 6,
+      c1 = ut * 0.36,
+      c2 = ut * 0.34,
+      x1 = 8,
+      x2 = x1 + c1,
+      x3 = x2 + c2,
+      m = "#6b6d78"
+    let t = lmTi(s).toUpperCase(),
+      ht = 6 * k
+    while (medT(t, ht, 1) > c1 - 5 && ht > 3.2) ht *= 0.95
+    T9(cab(t, c1 - 5)(ht, 1), x1, y0 + 7.5 * k, ht, "#111111", 1)
+    const es = s.d.filter((d) => d.t === "p" || d.t === "c"),
+      ig = es.length && es.every((d) => d.e === es[0].e)
+    T9("ESCALA: " + (!es.length ? "sin escala" : ig ? "1:" + n0.format(es[0].e) : "indicada en cada dibujo"), x1, y0 + 13 * k, 2.6 * k, m)
+    if (ig) {
+      const e = es[0].e,
+        q = [1, 2, 5, 10, 20, 25, 50, 100, 200].filter((v) => (v * 4000) / e < c1 - 26).pop() || 1,
+        u = (q * 1000) / e,
+        yb = y0 + 18.5 * k
+      for (let i = 0; i < 4; i++) o.push({ p: [[x1 + u * i, yb], [x1 + u * (i + 1), yb], [x1 + u * (i + 1), yb + 1.3], [x1 + u * i, yb + 1.3]], cl: 1, f: i % 2 ? "#ffffff" : "#111111", fo: 1, s: "#111111", w: 0.13 })
+      T9("0", x1, yb - 0.7, 2 * k, m)
+      T9(n0.format(q * 4) + " m", x1 + u * 4, yb - 0.7, 2 * k, m, 0, "e")
+    }
+    T9("ALTERNATIVA", x2, y0 + 5 * k, 2.2 * k, m)
+    T9(cab(a.n, c2 - 5)(4.4 * k, 1), x2, y0 + 10.4 * k, 4.4 * k, "#E20613", 1)
+    T9(edA === "p" ? "Prueba sin guardar" : `${WEB ? "Versión " + n0.format(a.v || 1) + ", " : ""}guardada ${new Date(a.t || Date.now()).toLocaleDateString("es-AR", { day: "2-digit", month: "2-digit", year: "numeric" })} ${new Date(a.t || Date.now()).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hour12: false })}`, x2, y0 + 15 * k, 2.6 * k, m)
+    T9("Impresa " + fe, x2, y0 + 19 * k, 2.6 * k, m)
+    T9("DIBUJANTES", x3, y0 + 5 * k, 2.2 * k, m)
+    T9(cab(LM.au || AUT, ut - c1 - c2)(2.8 * k), x3, y0 + 9 * k, 2.8 * k, "#111111")
+    // nota en varios renglones
+    let l = "",
+      y = y0 + 13.5 * k
+    for (const p of (LM.no || NOT).split(" ")) {
+      if (medT(l + " " + p, 2.3 * k) > ut - c1 - c2 - 2) T9(l, x3, y, 2.3 * k, m), (y += 3 * k), (l = p)
+      else l = l ? l + " " + p : p
+    }
+    if (l && y < h - 8.5) T9(l, x3, y, 2.3 * k, m)
+    if (L) {
+      o.push({ im: L, x: w - 8 - Math.max(wl, 22) / 2 - wl / 2, y: y0 + 2, w: wl, h: R - 8 })
+      T9("SIEMPRE UNIÓN", w - 8 - Math.max(wl, 22) / 2, h - 9.2, 2.5 * k, "#E20613", 1, "m")
+    }
+  }
+  async function lmHoja(s, n, tot) {
+    const o = [],
+      [w, h] = lmH(s)
+    for (const d of s.d) {
+      o.push({ rec: d.f })
+      if (d.t === "p") lmPlanta(d, o)
+      else if (d.t === "c") await lmCorte(d, o)
+      else if (d.t === "e") await lm3D(d, o)
+      else lmTabla(d, o)
+      o.push({ fin: 1 })
+      if (s.d.length > 1) o.push({ t: lmNom(d) + (d.t === "p" || d.t === "c" ? "  ·  1:" + n0.format(d.e) : ""), x: d.f[0], y: d.f[1] + d.f[3] + 3.4, h: 2.8, b: 1, c: "#111111" })
+    }
+    await lmRot(s, n, tot, o)
+    return { o, w, h }
+  }
+  // ---------- vista previa
+  function lmSVG(H9) {
+    const f = (v) => +v.toFixed(3)
+    let h = "",
+      q = 0
+    for (const e of H9.o) {
+      if (e.rec) {
+        const i = "lmc" + q++
+        h += `<clipPath id="${i}"><rect x="${f(e.rec[0])}" y="${f(e.rec[1])}" width="${f(e.rec[2])}" height="${f(e.rec[3])}"/></clipPath><g clip-path="url(#${i})">`
+      } else if (e.fin) h += "</g>"
+      else if (e.im) h += `<image href="${e.im.u}" x="${f(e.x)}" y="${f(e.y)}" width="${f(e.w)}" height="${f(e.h)}" preserveAspectRatio="none"/>`
+      else if (e.t != null) h += `<text transform="translate(${f(e.x)} ${f(e.y)})${e.r ? ` rotate(${f(e.r)})` : ""}" font-size="${f(e.h)}" ${e.b ? 'font-weight="700"' : ""} fill="${e.c}" ${e.an ? `text-anchor="${e.an === "m" ? "middle" : "end"}"` : ""} ${e.hb ? `stroke="#fff" stroke-width="${f(e.h * 0.28)}" stroke-linejoin="round" paint-order="stroke"` : ""}>${esc(e.t)}</text>`
+      else h += `<path d="M${e.p.map((p) => f(p[0]) + " " + f(p[1])).join("L")}${e.cl ? "Z" : ""}" fill="${e.f || "none"}" ${e.f && e.fo < 1 ? `fill-opacity="${e.fo}"` : ""} ${e.s ? `stroke="${e.s}" stroke-width="${e.w}" stroke-linejoin="round" ${e.da ? `stroke-dasharray="${e.da}"` : ""} ${e.op && e.op < 1 ? `stroke-opacity="${f(e.op)}"` : ""}` : ""}/>`
+    }
+    return h
+  }
+  // ---------- PDF: vectores y texto de verdad, sin librerías
+  async function lmPDF(hs, ti) {
+    const enc = new TextEncoder(),
+      ob9 = [],
+      nuevo = (c) => ob9.push(c),
+      K = 72 / 25.4,
+      f = (v) => (Math.round(v * 1000) / 1000).toString(),
+      lat = (t) => {
+        const m = { "−": 0x96, "–": 0x96, "—": 0x97, "…": 0x85, "“": 0x93, "”": 0x94, "‘": 0x91, "’": 0x92, "•": 0x95, "€": 0x80 }
+        return [...t].map((c) => m[c] || (c.charCodeAt(0) < 256 ? c.charCodeAt(0) : 63))
+      },
+      tx9 = (t) =>
+        "(" +
+        lat(t)
+          .map((c) => (c === 40 || c === 41 || c === 92 ? "\\" + String.fromCharCode(c) : c < 32 || c > 126 ? "\\" + c.toString(8).padStart(3, "0") : String.fromCharCode(c)))
+          .join("") +
+        ")",
+      col = (h) => rgbC(h).map((v) => f(v / 255)).join(" "),
+      zip9 = async (u) => {
+        const s = new Blob([u]).stream().pipeThrough(new CompressionStream("deflate"))
+        return new Uint8Array(await new Response(s).arrayBuffer())
+      },
+      flujo = (d, b) => ({ d, b })
+    nuevo(null) // 1 catálogo
+    nuevo(null) // 2 páginas
+    nuevo("<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>")
+    nuevo("<</Type/Font/Subtype/Type1/BaseFont/Helvetica-Bold/Encoding/WinAnsiEncoding>>")
+    const gs = new Map(),
+      ims = new Map(),
+      pg = []
+    const alfa = (a, b) => {
+        const k = f(a) + "|" + f(b)
+        if (!gs.has(k)) gs.set(k, { n: "G" + gs.size, o: nuevo(`<</Type/ExtGState/ca ${f(a)}/CA ${f(b)}>>`) })
+        return gs.get(k).n
+      },
+      img = (i) => {
+        if (!ims.has(i.u)) {
+          const b = Uint8Array.from(atob(i.u.split(",")[1]), (c) => c.charCodeAt(0))
+          ims.set(i.u, { n: "I" + ims.size, o: nuevo(flujo(`/Type/XObject/Subtype/Image/Width ${i.w}/Height ${i.h}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode`, b)) })
+        }
+        return ims.get(i.u).n
+      }
+    for (const H9 of hs) {
+      const c = [`${f(K)} 0 0 ${f(-K)} 0 ${f(H9.h * K)} cm 1 J 1 j`]
+      let g = "",
+        s9 = "",
+        f9 = "",
+        w9 = "",
+        d9 = ""
+      const lim = () => (g = s9 = f9 = w9 = d9 = "")
+      for (const e of H9.o) {
+        if (e.rec) c.push(`q ${e.rec.map(f).join(" ")} re W n`), lim()
+        else if (e.fin) c.push("Q"), lim()
+        else if (e.im) c.push(`q /${alfa(1, 1)} gs ${f(e.w)} 0 0 ${f(-e.h)} ${f(e.x)} ${f(e.y + e.h)} cm /${img(e.im)} Do Q`)
+        else if (e.t != null) {
+          const a = rad(e.r || 0),
+            co = Math.cos(a),
+            si9 = Math.sin(a),
+            an = e.an ? medT(e.t, e.h, e.b) * (e.an === "m" ? 0.5 : 1) : 0,
+            m = `${f(co)} ${f(si9)} ${f(si9)} ${f(-co)} ${f(e.x - co * an)} ${f(e.y - si9 * an)} Tm`,
+            q = alfa(1, 1)
+          if (g !== q) c.push(`/${q} gs`), (g = q)
+          c.push(`q BT /F${e.b ? 2 : 1} ${f(e.h)} Tf ${m} ${e.hb ? `1 Tr 1 1 1 RG ${f(e.h * 0.28)} w ${tx9(e.t)} Tj ${m} 0 Tr ` : ""}${col(e.c)} rg ${tx9(e.t)} Tj ET Q`)
+        } else {
+          const q = alfa(e.f ? (e.fo ?? 1) : 1, e.op || 1)
+          if (g !== q) c.push(`/${q} gs`), (g = q)
+          if (e.f && f9 !== e.f) c.push(col(e.f) + " rg"), (f9 = e.f)
+          if (e.s) {
+            if (s9 !== e.s) c.push(col(e.s) + " RG"), (s9 = e.s)
+            if (w9 !== e.w) c.push(f(e.w) + " w"), (w9 = e.w)
+            const d = e.da ? e.da.join(" ") : ""
+            if (d9 !== d) c.push(`[${d}] 0 d`), (d9 = d)
+          }
+          c.push(e.p.map((p, i) => `${f(p[0])} ${f(p[1])} ${i ? "l" : "m"}`).join(" ") + (e.cl ? " h" : "") + (e.f && e.s ? " B" : e.f ? " f" : " S"))
+        }
+      }
+      const z = await zip9(enc.encode(c.join("\n"))),
+        k = nuevo(flujo("/Filter/FlateDecode", z))
+      pg.push(nuevo(() => `<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${f(H9.w * K)} ${f(H9.h * K)}]/Resources 6 0 R/Contents ${k} 0 R>>`))
+      if (pg.length === 1 && ob9.length < 6) ob9
+    }
+    // los recursos van al final, compartidos por todas las páginas
+    const rs = nuevo(`<</Font<</F1 3 0 R/F2 4 0 R>>/ExtGState<<${[...gs.values()].map((x) => `/${x.n} ${x.o} 0 R`).join("")}>>/XObject<<${[...ims.values()].map((x) => `/${x.n} ${x.o} 0 R`).join("")}>>>>`)
+    const d0 = new Date(),
+      p2 = (v) => String(v).padStart(2, "0"),
+      inf = nuevo(`<</Title${tx9(ti)}/Author${tx9(LM.au || AUT)}/Creator${tx9("Mesa de trabajo, Plan Integral CAU")}/CreationDate(D:${d0.getFullYear()}${p2(d0.getMonth() + 1)}${p2(d0.getDate())}${p2(d0.getHours())}${p2(d0.getMinutes())}00)>>`)
+    ob9[0] = "<</Type/Catalog/Pages 2 0 R>>"
+    ob9[1] = `<</Type/Pages/Count ${pg.length}/Kids[${pg.map((x) => x + " 0 R").join(" ")}]>>`
+    const pa9 = [],
+      of = []
+    let n = 0
+    const pon = (x) => {
+      const b = typeof x === "string" ? enc.encode(x) : x
+      pa9.push(b)
+      n += b.length
+    }
+    pon("%PDF-1.4\n%\u00e2\u00e3\n")
+    ob9.forEach((x, i) => {
+      of.push(n)
+      pon(`${i + 1} 0 obj\n`)
+      if (typeof x === "function") x = x().replace("/Resources 6 0 R", `/Resources ${rs} 0 R`)
+      if (typeof x === "string") pon(x)
+      else {
+        pon(`<<${x.d}/Length ${x.b.length}>>\nstream\n`)
+        pon(x.b)
+        pon("\nendstream")
+      }
+      pon("\nendobj\n")
+    })
+    const x0 = n
+    pon(`xref\n0 ${ob9.length + 1}\n0000000000 65535 f \n${of.map((o) => String(o).padStart(10, "0") + " 00000 n \n").join("")}trailer\n<</Size ${ob9.length + 1}/Root 1 0 R/Info ${inf} 0 R>>\nstartxref\n${x0}\n%%EOF\n`)
+    return new Blob(pa9, { type: "application/pdf" })
+  }
+  // ---------- pantalla de láminas
+  async function abreLm() {
+    finDib()
+    if (esc3 && gC) finGC()
+    if (edA !== "p") guardaAct(1)
+    lmO = { esc3, cv, vm, t3, nl, sel, V: { ...V }, oc: { ...oc }, ob: { ...ob }, pe: { ...pe }, mq: UI.mq, mqp: UI.mqp, C3: { ...C3 }, SO: { ...SO }, exi: CA.exi }
+    sel = si = pa = xb = null
+    ms.clear()
+    let d = $("lam")
+    if (!d) {
+      d = document.createElement("section")
+      d.id = "lam"
+      d.setAttribute("aria-label", "Láminas para imprimir")
+      document.body.append(d)
+    }
+    d.hidden = false
+    document.body.classList.add("lamA")
+    d.innerHTML = '<p class="lmV">Buscando las láminas…</p>'
+    LMi = act().id
+    let r = null
+    try {
+      r = WEB ? await WEB.nube.dato("laminas:" + LMi) : localStorage.getItem("laminas:" + LMi)
+    } catch (e) {
+      avisar("No se pudieron leer las láminas guardadas. Revisá la conexión.")
+      return cierraLm()
+    }
+    LMb = r || ""
+    LM = r ? JSON.parse(r) : { l: [] }
+    lmS = Math.max(0, Math.min(lmS, LM.l.length - 1))
+    lmD = 0
+    lmUI()
+  }
+  async function cierraLm() {
+    $("lam").hidden = true
+    document.body.classList.remove("lamA")
+    LM = null
+    const o = lmO
+    if (!o) return
+    lmO = null
+    Object.assign(C3, o.C3)
+    Object.assign(SO, o.SO)
+    UI.mq = o.mq
+    UI.mqp = o.mqp
+    CA.exi = o.exi
+    nl = o.nl
+    if (o.cv != null && corC(o.cv)) {
+      await abreC(o.cv, o.vm)
+      Object.assign(oc, o.oc)
+      dib3()
+    } else if (o.esc3) {
+      Object.assign(ob, o.ob)
+      pe = o.pe
+      await abre3(o.t3)
+    } else {
+      if (esc3) dos()
+      V = o.V
+      pinta()
+    }
+    auxiliar()
+    if (typeof o.sel === "number" && pz(o.sel)) elegir(o.sel)
+    else ficha()
+  }
+  const lmSh = () => LM.l[lmS],
+    lmDr = () => lmSh() && (lmSh().d[lmD] || lmSh().d[0])
+  function lmUI() {
+    const d = $("lam"),
+      s = lmSh()
+    if (!LM || d.hidden) return
+    const li = LM.l.map((x, i) => `<button class="lmI9${i === lmS ? " on" : ""}" data-ls="${i}" aria-current="${i === lmS}"><b>${String(i + 1).padStart(2, "0")}</b><span>${esc(lmTi(x))}<small>${x.z}${x.d[0] && x.d[0].e && x.d[0].t !== "e" ? ", 1:" + n0.format(x.d[0].e) : ""}</small></span></button>`).join("")
+    d.innerHTML = `<header class="lmC"><div><h2>Láminas</h2><p>${esc(act().n)} <span id="lmE"></span></p></div><button id="lmP" class="pri" ${LM.l.length ? "" : "disabled"}>Descargar PDF</button><button id="lmP1" ${s ? "" : "disabled"}>Solo esta</button><button id="lmX">Cerrar</button></header>
+      <nav class="lmL" aria-label="Láminas">${li}<div class="lmN"><b>${LM.l.length ? "Agregar" : "Empezá por acá"}</b>${LM.l.length ? "" : '<button data-lj="A3" class="pri">Armar el juego completo en A3</button><button data-lj="A4">Armar el juego completo en A4</button>'}<button data-ln="p">Planta</button><button data-ln="c">Corte o fachada</button><button data-ln="e">Vista 3D</button><button data-ln="t">Tabla de m² y público</button>${WEB && AL.l.length > 1 ? `<label class="s" for="lmTr">Copiar las de otra alternativa</label><select id="lmTr"><option value="">Elegí cuál</option>${AL.l.filter((a) => a.id !== LMi).map((a) => `<option value="${a.id}">${esc(a.n)}</option>`).join("")}</select>` : ""}</div></nav>
+      <div class="lmH"><div id="lmG"></div></div><aside class="lmF">${s ? lmPanel(s) : ""}</aside>`
+    lmOye()
+    if (s) lmVer()
+    else $("lmG").innerHTML = '<p class="lmV">Todavía no hay láminas en esta alternativa. El juego completo pone una planta por nivel con algo asignado, los cortes, las fachadas, las escenas guardadas y la tabla.</p>'
+  }
+  const lmSel = (i, t, l, v) => `<label for="${i}">${t}<select id="${i}">${l.map(([a, n]) => `<option value="${esc(String(a))}" ${String(a) === String(v) ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label>`,
+    lmChk = (k, t, v) => `<label class="lmK"><span>${t}</span><input type="checkbox" role="switch" data-lv="${k}" ${v ? "checked" : ""}></label>`
+  function lmPanel(s) {
+    const d = lmDr()
+    let h =
+      `<h3>Lámina ${lmS + 1}</h3><label for="lmN">Título<input id="lmN" maxlength="70" value="${esc(s.n)}" placeholder="${esc(lmTi({ ...s, n: "" }))}"></label><div class="num">${lmSel("lmZ", "Hoja", [["A3", "A3"], ["A4", "A4"]], s.z)}${lmSel("lmO", "Posición", [["h", "Apaisada"], ["v", "Vertical"]], s.o)}</div><div class="fila"><button data-lm="-1" ${lmS ? "" : "disabled"}>Subir</button><button data-lm="1" ${lmS < LM.l.length - 1 ? "" : "disabled"}>Bajar</button><button id="lmDu">Duplicar</button><button id="lmBo">Borrar</button></div>`
+    if (s.d.length > 1) h += `<h3>Dibujos</h3><div class="seg" role="group">${s.d.map((x, i) => `<button data-ld="${i}" class="${x === d ? "on" : ""}" aria-pressed="${x === d}">${i + 1}. ${esc(lmNom(x))}</button>`).join("")}</div>`
+    if (d) {
+      h += `<h3>${esc(lmNom(d))}</h3>`
+      if (d.t === "p") h += lmSel("lmQ", "Nivel", Array.from({ length: N[1] - N[0] + 1 }, (_, i) => [N[1] - i, nom(N[1] - i)]), d.l)
+      if (d.t === "c") h += lmSel("lmQ", "Corte o fachada", [...CT.map((c) => [c.k, "Corte " + c.n]), ...Object.keys(AF).map((k) => ["f" + k, fach(k).n])], d.cv)
+      if (d.t === "e") h += lmSel("lmQ", "Escena", ES3.map((e) => [e.k, e.n]), d.es)
+      if (d.t === "p" || d.t === "c") {
+        h += `<div class="num">${lmSel("lmEs", "Escala", [...new Set([...ESCS, d.e])].sort((a, b) => a - b).map((e) => [e, "1:" + n0.format(e)]), d.e)}<label for="lmEo">Otra (1 : …)<input id="lmEo" inputmode="numeric" value="${d.e}"></label></div>`
+        if (d.t === "p") h += `<label for="lmRv">Giro de la planta (°)<input id="lmRv" inputmode="decimal" value="${gr2(d.rv || 0)}"></label>`
+      }
+      if (d.t === "e") h += `<label for="lmZo">Acercamiento (%)<input id="lmZo" type="range" min="100" max="400" step="5" value="${d.e}"></label>`
+      if (d.t !== "t") h += `<p class="s">En la hoja: arrastrá el dibujo para elegir qué parte entra, y los bordes rojos para recortar. La escala no cambia.</p><div class="fila"><button id="lmCe">Centrar</button><button id="lmLl">Ocupar toda la hoja</button></div>`
+      const v = d.v
+      if (d.t === "p")
+        h += `<h3>Qué se muestra</h3>${lmSel("lmTx", "Nombres", [[0, "Ninguno"], [1, "Solo el nombre"], [2, "Nombre y m²"], [3, "Nombre, m² y público"]], v.tx)}${lmChk("col", "Color", v.col)}${lmChk("fi", "Filas, pasillos y vomitorios", v.fi)}${lmChk("sim", "Símbolos", v.sim)}${lmChk("co", "Cotas y textos", v.co)}${lmChk("exi", "Lo existente", v.exi)}${lmChk("dm", "Lo que se demuele", v.dm)}${lmChk("lim", "Línea municipal", v.lim)}${lmChk("ca", "Calles y manzanas", v.ca)}${lmChk("cor", "Líneas de corte", v.cor)}${lmChk("tr", "Contorno de los niveles de abajo", v.tr)}`
+      if (d.t === "c")
+        h += `<h3>Qué se muestra</h3>${lmChk("col", "Color", v.col)}${lmChk("vi", "Lo que se ve detrás", v.vi)}${lmChk("iso", "Isóptica", v.iso)}${lmChk("co", "Cotas y textos", v.co)}${lmChk("niv", "Niveles", v.niv)}${lmChk("exi", "Lo existente", v.exi)}${lmChk("dm", "Lo que se demuele", v.dm)}${lmChk("lim", "Línea municipal", v.lim)}`
+      if (d.t !== "t") {
+        const l = P.filter((p) => d.t !== "p" || lp(p) === d.l),
+          o = new Set(d.oc || [])
+        if (l.length) h += `<details class="lmOc"${UI.lmOc ? " open" : ""}><summary>Piezas (${l.filter((p) => !o.has(p.k)).length} de ${l.length} a la vista)</summary>${l.map((p) => `<label class="lmK"><span>${esc(E[p.e].n)}<small>${noc(lp(p))}, ${n0.format(p.m)} m²</small></span><input type="checkbox" role="switch" data-lo="${p.k}" ${o.has(p.k) ? "" : "checked"}></label>`).join("")}</details>`
+      }
+      if (s.d.length > 1) h += `<button id="lmQd">Sacar este dibujo de la lámina</button>`
+    }
+    h += `<details class="lmOc"><summary>Sumar otro dibujo a esta lámina</summary><p class="s">Entra al lado y después lo acomodás.</p><div class="fila"><button data-l2="p">Planta</button><button data-l2="c">Corte</button><button data-l2="e">3D</button><button data-l2="t">Tabla</button></div></details><details class="lmOc"><summary>Rótulo</summary><label for="lmAu">Dibujantes<input id="lmAu" maxlength="120" value="${esc(LM.au || AUT)}"></label><label for="lmNo">Nota<textarea id="lmNo" rows="3" maxlength="260">${esc(LM.no || NOT)}</textarea></label><p class="s">Vale para todas las láminas de esta alternativa.</p></details>`
+    return h
+  }
+  function lmCambia(re) {
+    lmEst("Guardando…")
+    lmGuarda()
+    if (re === 1) lmUI()
+    else lmVer()
+  }
+  function lmX(t) {
+    if (t === "p") return { l: P.some((p) => lp(p) === nl) ? nl : lp(P[0] || {}) }
+    if (t === "c") return { cv: CT[0] ? CT[0].k : "f" + Object.keys(AF)[0] }
+    if (t === "e") return { es: (ES3[ES3.length - 1] || {}).k }
+    return {}
+  }
+  function lmOye() {
+    const d = $("lam"),
+      on = (i, f, e = "onclick") => $(i) && ($(i)[e] = f),
+      s = lmSh(),
+      r = lmDr()
+    on("lmX", cierraLm)
+    on("lmP", () => lmBaja(LM.l))
+    on("lmP1", () => lmBaja([s]))
+    const T9 = (q, f) => d.querySelectorAll(`[data-${q}]`).forEach((b) => (b.onclick = () => f(b.dataset[q])))
+    T9("ls", (i) => {
+      lmS = +i
+      lmD = 0
+      lmUI()
+    })
+    T9("lj", (z) => {
+      LM.l.push(...lmJuego(z))
+      lmS = 0
+      lmCambia(1)
+    })
+    const falta = (t) => t === "e" && !ES3.length && (avisar("Primero guardá una escena en 3D o en Peatonal: la lámina usa esa cámara."), true)
+    T9("ln", (t) => {
+      if (falta(t)) return
+      LM.l.push(lmNueva(t, lmX(t), s ? s.z : "A3"))
+      lmS = LM.l.length - 1
+      lmD = 0
+      lmCambia(1)
+    })
+    T9("l2", (t) => {
+      if (falta(t)) return
+      // reparte el lugar en partes iguales, en columnas
+      const a = lmA(s),
+        n = s.d.length + 1,
+        ho = a[2] > a[3],
+        cs = n <= 3 ? n : Math.ceil(n / 2),
+        fs = n <= 3 ? 1 : 2,
+        [C, F] = ho ? [cs, fs] : [fs, cs]
+      s.d.push(lmDib(t, lmX(t), a))
+      s.d.forEach((x, i) => {
+        const w = (a[2] - 6 * (C - 1)) / C,
+          h = (a[3] - 8 * (F - 1)) / F
+        x.f = [a[0] + (i % C) * (w + 6), a[1] + Math.floor(i / C) * (h + 8), w, h]
+        if (x.t === "p" || x.t === "c") x.e = Math.max(x.e, lmEsc(x))
+      })
+      lmD = s.d.length - 1
+      lmCambia(1)
+    })
+    T9("lm", (v) => {
+      const j = lmS + +v
+      ;[LM.l[lmS], LM.l[j]] = [LM.l[j], LM.l[lmS]]
+      lmS = j
+      lmCambia(1)
+    })
+    T9("ld", (i) => {
+      lmD = +i
+      lmUI()
+    })
+    on("lmDu", () => {
+      const c = JSON.parse(JSON.stringify(s))
+      c.k = lmK()
+      c.d.forEach((x, i) => (x.k = lmK() + i))
+      LM.l.splice(++lmS, 0, c)
+      lmCambia(1)
+    })
+    on("lmBo", async () => {
+      if (!(await preguntar("¿Borrar esta lámina?", `“${lmTi(s)}” se saca de la lista. La alternativa no cambia.`))) return
+      LM.l.splice(lmS, 1)
+      lmS = Math.max(0, lmS - 1)
+      lmCambia(1)
+    })
+    on("lmTr", async (e) => {
+      const a = AL.l.find((x) => x.id === e.target.value)
+      if (!a) return
+      const q = await WEB.nube.dato("laminas:" + a.id).catch(() => null),
+        x = q && JSON.parse(q)
+      if (!x || !x.l.length) return avisar(`${a.n} no tiene láminas.`)
+      LM.l.push(...x.l.map((y, i) => ({ ...y, k: lmK() + i })))
+      LM.au = LM.au || x.au
+      LM.no = LM.no || x.no
+      avisar("Copiadas. Las que usaban un corte o una escena que acá no existe lo avisan en la hoja.")
+      lmCambia(1)
+    }, "onchange")
+    on("lmN", (e) => ((s.n = e.target.value.trim()), lmCambia(1)), "onchange")
+    const hoja = () => {
+      const a = lmA(s)
+      if (s.d.length === 1) {
+        s.d[0].f = a
+        if (s.d[0].t === "p" || s.d[0].t === "c") s.d[0].e = lmEsc(s.d[0])
+      } else {
+        // conserva el reparto en proporción
+        const b = [Math.min(...s.d.map((x) => x.f[0])), Math.min(...s.d.map((x) => x.f[1])), Math.max(...s.d.map((x) => x.f[0] + x.f[2])), Math.max(...s.d.map((x) => x.f[1] + x.f[3]))]
+        for (const x of s.d) x.f = [a[0] + ((x.f[0] - b[0]) * a[2]) / (b[2] - b[0]), a[1] + ((x.f[1] - b[1]) * a[3]) / (b[3] - b[1]), (x.f[2] * a[2]) / (b[2] - b[0]), (x.f[3] * a[3]) / (b[3] - b[1])]
+      }
+    }
+    on("lmZ", (e) => ((s.z = e.target.value), hoja(), lmCambia(1)), "onchange")
+    on("lmO", (e) => ((s.o = e.target.value), hoja(), lmCambia(1)), "onchange")
+    on("lmAu", (e) => ((LM.au = e.target.value.trim()), lmCambia()), "onchange")
+    on("lmNo", (e) => ((LM.no = e.target.value.trim()), lmCambia()), "onchange")
+    if (!r) return
+    on("lmQ", (e) => {
+      const v = e.target.value
+      if (r.t === "p") r.l = +v
+      else if (r.t === "c") {
+        r.cv = /^f/.test(v) ? v : +v
+        r.c = lmCentro(r)
+        r.e = lmEsc(r)
+      } else r.es = +v
+      lmCambia(1)
+    }, "onchange")
+    const esca = (v) => {
+      if (!isFinite(v) || v < 5 || v > 100000) return avisar("Escribí el número de la escala. Por ejemplo, 500 para 1:500."), lmUI()
+      r.e = Math.round(v)
+      lmCambia(1)
+    }
+    on("lmEs", (e) => esca(+e.target.value), "onchange")
+    on("lmEo", (e) => esca(num(e.target.value.replace(/^1\s*:/, ""))), "onchange")
+    on("lmRv", (e) => {
+      const v = num(e.target.value)
+      if (isFinite(v)) {
+        // gira alrededor de lo que está en el centro de la hoja
+        r.c = rot(r.c, [0, 0], v - (r.rv || 0))
+        r.rv = v
+      }
+      lmCambia(1)
+    }, "onchange")
+    on("lmZo", (e) => ((r.e = +e.target.value), lmCambia()), "oninput")
+    on("lmCe", () => ((r.c = lmCentro(r)), lmCambia()))
+    on("lmLl", () => ((r.f = lmA(s)), lmCambia()))
+    on("lmTx", (e) => ((r.v.tx = +e.target.value), lmCambia()), "onchange")
+    on("lmQd", () => {
+      s.d.splice(s.d.indexOf(r), 1)
+      lmD = 0
+      lmCambia(1)
+    })
+    d.querySelectorAll("[data-lv]").forEach((b) => (b.onchange = () => ((r.v[b.dataset.lv] = b.checked ? 1 : 0), lmCambia())))
+    d.querySelectorAll("[data-lo]").forEach(
+      (b) =>
+        (b.onchange = () => {
+          const o = new Set(r.oc || []),
+            k = +b.dataset.lo
+          b.checked ? o.delete(k) : o.add(k)
+          r.oc = [...o]
+          lmCambia()
+        }),
+    )
+    const oc9 = d.querySelector(".lmOc")
+    if (oc9 && oc9.querySelector("[data-lo]"))
+      oc9.ontoggle = () => {
+        UI.lmOc = oc9.open ? 1 : 0
+        guardaUI()
+      }
+  }
+  // dibuja la hoja y, encima, el marco del dibujo elegido
+  let lmVa = 0,
+    lmCo = false
+  async function lmVer() {
+    const t = ++lmVa
+    if (lmCo) return
+    lmCo = true
+    try {
+      let q
+      do {
+        q = lmVa
+        const s = lmSh()
+        if (!s || !LM) return
+        const g = $("lmG"),
+          nu = s.d.some((d) => (d.t === "c" && !lmC.has("c" + lmCl(d))) || (d.t === "e" && ES3.some((e) => e.k === d.es) && !lmC.has("e" + foto() + d.es + (d.oc || []).join())))
+        if (nu) {
+          g.dataset.va = "1"
+          await new Promise((r) => setTimeout(r, 30))
+        }
+        const H9 = await lmHoja(s, lmS + 1, LM.l.length)
+        if (!LM) return
+        if (q === lmVa) {
+          g.innerHTML = `<svg id="lmV9" viewBox="0 0 ${H9.w} ${H9.h}" style="aspect-ratio:${H9.w}/${H9.h};--r:${H9.w / H9.h}" font-family="Arial, Helvetica, sans-serif"><rect width="${H9.w}" height="${H9.h}" fill="#fff"/>${lmSVG(H9)}<g id="lmM"></g></svg>`
+          lmMarco()
+        }
+        delete g.dataset.va
+      } while (q !== lmVa && LM)
+    } catch (e) {
+      console.error(e)
+      if ($("lmG")) $("lmG").innerHTML = '<p class="lmV">No se pudo dibujar esta lámina. Probá con otra opción o recargá la mesa.</p>'
+    } finally {
+      lmCo = false
+    }
+    return t
+  }
+  function lmMarco() {
+    const m = $("lmM"),
+      r = lmDr()
+    if (!m || !r) return
+    const [x, y, w, h] = r.f,
+      b = (k, X, Y, W2, H2) => `<rect data-lb="${k}" x="${X}" y="${Y}" width="${W2}" height="${H2}" fill="transparent" style="cursor:${{ l: "ew-resize", r: "ew-resize", t: "ns-resize", b: "ns-resize", m: "move" }[k]}"/>`
+    m.innerHTML =
+      lmSh()
+        .d.map((d, i) => (d === r ? "" : `<rect data-lq="${i}" x="${d.f[0]}" y="${d.f[1]}" width="${d.f[2]}" height="${d.f[3]}" fill="transparent" style="cursor:pointer"/>`))
+        .join("") +
+      `<rect data-lb="p" x="${x}" y="${y}" width="${w}" height="${h}" fill="transparent" stroke="#E20613" stroke-width=".5" stroke-dasharray="3 1.5" style="cursor:${r.t === "t" ? "default" : "grab"}"/>` +
+      b("l", x - 2, y, 4, h) +
+      b("r", x + w - 2, y, 4, h) +
+      b("t", x, y - 2, w, 4) +
+      b("b", x, y + h - 2, w, 4) +
+      [[x, y + h / 2], [x + w, y + h / 2], [x + w / 2, y], [x + w / 2, y + h]].map((p) => `<circle cx="${p[0]}" cy="${p[1]}" r="1.9" fill="#fff" stroke="#E20613" stroke-width=".6" pointer-events="none"/>`).join("") +
+      `<g data-lb="m" style="cursor:move"><rect x="${x + w / 2 - 9}" y="${y + 3}" width="18" height="6" rx="3" fill="#E20613"/><text x="${x + w / 2}" y="${y + 7.1}" font-size="3" text-anchor="middle" fill="#fff" font-weight="700">Mover marco</text></g>`
+    let d = null
+    const mm = (e) => {
+      const s = $("lmV9"),
+        p = new DOMPoint(e.clientX, e.clientY).matrixTransform(s.getScreenCTM().inverse())
+      return [p.x, p.y]
+    }
+    m.onpointerdown = (e) => {
+      const q = e.target.closest("[data-lq]")
+      if (q) {
+        lmD = +q.dataset.lq
+        return lmUI()
+      }
+      const g = e.target.closest("[data-lb]")
+      if (!g || (g.dataset.lb === "p" && r.t === "t")) return
+      e.preventDefault()
+      d = { k: g.dataset.lb, a: mm(e), f: [...r.f], c: [...(r.c || [0, 0])], t: 0 }
+      m.setPointerCapture(e.pointerId)
+    }
+    m.onpointermove = (e) => {
+      if (!d) return
+      const p = mm(e),
+        D = [p[0] - d.a[0], p[1] - d.a[1]],
+        f = [...d.f],
+        [Wh, Hh] = lmH(lmSh()),
+        y1 = Hh - lmR(lmSh()) - 10,
+        // de milímetros en la hoja a metros del dibujo
+        k = r.t === "e" ? 1 : r.e / 1000
+      d.t = 1
+      if (d.k === "p") r.c = r.t === "e" ? [d.c[0] + D[0], d.c[1] + D[1]] : [d.c[0] - D[0] * k, d.c[1] - D[1] * k]
+      else if (d.k === "m") {
+        f[0] = Math.max(4, Math.min(Wh - 4 - f[2], f[0] + D[0]))
+        f[1] = Math.max(14, Math.min(y1 - f[3], f[1] + D[1]))
+        r.f = f
+      } else {
+        if (d.k === "l") {
+          const x9 = Math.max(4, Math.min(d.f[0] + d.f[2] - 20, d.f[0] + D[0]))
+          f[2] += f[0] - x9
+          f[0] = x9
+        }
+        if (d.k === "r") f[2] = Math.max(20, Math.min(Wh - 4 - f[0], f[2] + D[0]))
+        if (d.k === "t") {
+          const y9 = Math.max(14, Math.min(d.f[1] + d.f[3] - 15, d.f[1] + D[1]))
+          f[3] += f[1] - y9
+          f[1] = y9
+        }
+        if (d.k === "b") f[3] = Math.max(15, Math.min(y1 - f[1], f[3] + D[1]))
+        r.f = f
+        // recortar no mueve el dibujo: el centro acompaña al marco
+        const q = [f[0] + f[2] / 2 - d.f[0] - d.f[2] / 2, f[1] + f[3] / 2 - d.f[1] - d.f[3] / 2]
+        if (r.t === "p" || r.t === "c") r.c = [d.c[0] + q[0] * k, d.c[1] + q[1] * k]
+        if (r.t === "e") r.c = [d.c[0] - q[0], d.c[1] - q[1]]
+      }
+      // mientras se arrastra se mueve solo el marco o la figura; al soltar se redibuja
+      const pr = m.querySelector('[data-lb="p"]')
+      if (d.k !== "p") {
+        ;["x", "y", "width", "height"].forEach((n, i) => pr.setAttribute(n, r.f[i]))
+      } else {
+        const g = $("lmV9").querySelectorAll("g[clip-path]")[lmSh().d.indexOf(r)]
+        if (g) {
+          if (!g.firstChild.lm9) {
+            const w9 = document.createElementNS(NS, "g")
+            w9.lm9 = 1
+            w9.append(...g.childNodes)
+            g.append(w9)
+          }
+          g.firstChild.setAttribute("transform", `translate(${D[0]} ${D[1]})`)
+        }
+      }
+    }
+    m.onpointerup = m.onpointercancel = () => {
+      if (!d) return
+      const t = d.t
+      d = null
+      if (t) lmCambia()
+    }
+  }
+  async function lmBaja(l) {
+    const b = [$("lmP"), $("lmP1")]
+    b.forEach((x) => (x.disabled = true))
+    try {
+      const hs = []
+      for (const s of l) {
+        lmEst(`Armando la lámina ${hs.length + 1} de ${l.length}…`)
+        await new Promise((r) => setTimeout(r, 20))
+        while (lmCo) await new Promise((r) => setTimeout(r, 50))
+        lmCo = true
+        try {
+          hs.push(await lmHoja(s, LM.l.indexOf(s) + 1, LM.l.length))
+        } finally {
+          lmCo = false
+        }
+      }
+      const f = lmHoy(),
+        n = `Plan Integral CAU - ${act().n} - ${l.length > 1 || LM.l.length === 1 ? "Láminas" : "Lámina " + (LM.l.indexOf(l[0]) + 1)} - ${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, "0")}-${String(f.getDate()).padStart(2, "0")}.pdf`.replace(/[^\p{L}\d ._-]/gu, "")
+      await bajar.save({ filename: n, data: await lmPDF(hs, `Plan Integral CAU. ${act().n}`) })
+      lmEst("PDF listo. Imprimilo al 100 %, sin ajustar a la página.")
+    } catch (e) {
+      console.error(e)
+      lmEst("No se pudo armar el PDF")
+      avisar("No se pudo armar el PDF. Probá con menos láminas.")
+    }
+    b.forEach((x) => x && (x.disabled = false))
+  }
+  // ---------- copia de respaldo de todas las alternativas
+  async function respaldo() {
+    if (edA !== "p") guardaAct(1)
+    const la = {}
+    if (WEB)
+      for (const a of AL.l) {
+        const r = await WEB.nube.dato("laminas:" + a.id).catch(() => null)
+        if (r) la[a.id] = JSON.parse(r)
+      }
+    const f = lmHoy(),
+      d = { portal: "cau", tipo: "respaldo", fecha: f.toISOString(), alternativas: AL.l.map((a) => ({ id: a.id, nombre: a.n, version: a.v || 0, bloqueada: !!a.q, estado: a.s, ...(la[a.id] ? { laminas: la[a.id] } : {}) })) }
+    await bajar.save({ filename: `Respaldo alternativas CAU ${f.getFullYear()}-${String(f.getMonth() + 1).padStart(2, "0")}-${String(f.getDate()).padStart(2, "0")}.json`, data: new Blob([JSON.stringify(d)], { type: "application/json" }) })
+    avisar(`Respaldo de ${AL.l.length} alternativas descargado. Guardalo en el Drive.`)
+  }
+  // trae un respaldo: cada alternativa entra como nueva, sin tocar las que hay
+  async function traeResp(f) {
+    try {
+      const d = JSON.parse(await f.text())
+      if (d.portal !== "cau" || !Array.isArray(d.alternativas)) throw 0
+      const l = d.alternativas.filter((a) => typeof a.estado === "string" && JSON.parse(a.estado).P)
+      if (!l.length) throw 0
+      if (!(await preguntar(`¿Traer ${l.length} alternativas?`, "Entran como nuevas, con la fecha del respaldo en el nombre. Las que ya tenés no cambian.", "Traer"))) return
+      const t = d.fecha ? new Date(d.fecha).toLocaleDateString("es-AR", { day: "2-digit", month: "2-digit" }) : "respaldo"
+      for (const a of l) {
+        const id = idA()
+        AL.l.push({ id, n: nomW(`${a.nombre} ${t}`.slice(0, 54)), t: Date.now(), nu: 1, v: 0, b: "", bn: "", au: WEB ? WEB.yo.id : undefined, s: a.estado })
+        if (WEB && a.laminas) await WEB.nube.cargaDato("laminas:" + id, JSON.stringify(a.laminas))
+      }
+      guardaAL()
+      subir()
+      panelAl()
+      avisar("Listo: entraron como alternativas nuevas.")
+    } catch (e) {
+      avisar("Ese archivo no es un respaldo de la mesa.")
+    }
+  }
+  {
+    const b = document.createElement("button")
+    b.id = "bLam"
+    b.textContent = "Láminas"
+    b.title = "Armar láminas A3 y A4 a escala y bajarlas en PDF"
+    $("bX").after(b)
+    b.onclick = abreLm
+    addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && LM && !document.querySelector("dialog[open]")) {
+        e.stopImmediatePropagation()
+        cierraLm()
+      }
+    }, true)
   }
 
   function medir() {
