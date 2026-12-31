@@ -139,7 +139,7 @@
     dib = null,
     herr = "des",
     nodo = null
-  const CA = { exi: false, lim: true, limq: false, sd: false, sim: true, ref: true, urb: true, cor: true, gui: true }
+  const CA = { exi: false, lim: true, limq: false, sd: false, sim: true, ref: true, urb: true, cor: true, gui: true, iso: true }
   const nom = (l) => (l < 0 ? (l === -1 ? "Subsuelo" : "Subsuelo " + -l) : l ? "Nivel " + l : "Planta baja"),
     noc = (l) => (l < 0 ? "SS" + (l < -1 ? -l : "") : l ? "N" + l : "PB"),
     lp = (p) => p.l || 0,
@@ -622,7 +622,7 @@
       return
     }
     const h = (x, y, t, n) => `<g class="h" data-h="${t}" transform="translate(${x} ${y})"><title>${n}</title><circle class="z" r="${22 / z}"/><circle r="${8.5 / z}" ${NV}/></g>`
-    if (ab === "gr") {
+    if (ab === "gr" || ab === "is") {
       $("hd").innerHTML = ""
       return
     }
@@ -1888,7 +1888,7 @@
   function cruces(p) {
     if (p.e === CANCHA) return []
     const z0 = cota(lp(p)) + dzP(p),
-      k = [p.f, p.m, p.x, p.y, p.g, p.w, p.ri, p.an, p.nf, z0, p.pts && p.pts.join(), JSON.stringify([p.v, p.vs, p.ce, p.gr])].join("|")
+      k = [p.f, p.m, p.x, p.y, p.g, p.w, p.ri, p.an, p.nf, z0, p.pts && p.pts.join(), JSON.stringify([p.v, p.vs, p.ce, p.gr]), p.gr && p.gr.i && p.gr.i.aj ? claI() : ""].join("|")
     if (memo.has(k)) return memo.get(k)
     const q = cir3(p),
       pf = perfil(p, q),
@@ -2306,6 +2306,7 @@
       ["ref", "Referencias de la ciudad"],
       ["cor", "Líneas de corte y observadores"],
       ["gui", "Líneas guía"],
+      ...(enC() ? [["iso", "Isóptica"]] : []),
     ]
     $("capas").innerHTML =
       `<div class="cab"><b>Capas</b><button id="c_fj" aria-pressed="${!!UI.cf}" class="${UI.cf ? "on" : ""}" title="${UI.cf ? "Soltar: se cierra al tocar el plano" : "Dejar fijo: queda abierto mientras trabajás"}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 3h6l-1 5 3 3H5l3-3zM10 11v6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/></svg>${UI.cf ? "Fijo" : "Fijar"}</button></div><b>Textos de los espacios</b><select id="c_tx" aria-label="Textos de los espacios">${TXO(UI.tx)}</select>` +
@@ -15798,6 +15799,7 @@
     })
   // ---------- filas: cada una con su altura. La huella manda en planta; la contrahuella sale del ángulo
   function tbFilas(p) {
+    const iso = p.gr.i && p.gr.i.on && p.gr.i.aj ? claI() + zbI(p) : ""
     return tbMe("fi", p, () => {
       const g = p.gr,
         v = vlm(p),
@@ -15851,11 +15853,7 @@
           return 0
         },
       }
-    })
-  }
-  // altura de cada fila desde la primera
-  function tbAlt(p, n, c) {
-    return Array.from({ length: n }, (_, i) => i * c)
+    }, iso)
   }
   // el perfil que usan la ficha, los cruces y las medidas
   function perfilG(p) {
@@ -15949,7 +15947,7 @@
           return { o, w, hl, s0, s1, t0: tc - m2, t1: tc + m2, tc, zl, za, nv, dz, pe, Lr, Le, nE, hay, ti, la, pi, en: la <= hay + 0.02, ar: a.ar ? Math.abs((a.lon(s1) + a.lon(s0)) / 2) * 2 * m2 * (s1 - s0) : w * (s1 - s0) }
         })
       },
-      [zb, N, ...Array.from({ length: N[1] - N[0] + 1 }, (_, i) => cota(N[0] + i))].join(),
+      [claI(), zb, N, ...Array.from({ length: N[1] - N[0] + 1 }, (_, i) => cota(N[0] + i))].join(),
     )
   }
   const voTx = (x) =>
@@ -15996,7 +15994,7 @@
         }
         return o.map((x) => x / L).sort((x, y) => x - y)
       },
-      [N, cota(lp(p)), dzP(p)].join(),
+      [claI(), N, cota(lp(p)), dzP(p)].join(),
     )
   }
   // ---------- cuenta de lugares, fila por fila
@@ -16087,7 +16085,7 @@
         }
         return o
       },
-      [N, ...Array.from({ length: N[1] - N[0] + 1 }, (_, i) => cota(N[0] + i)), cota(lp(p)), dzP(p)].join(),
+      [claI(), N, ...Array.from({ length: N[1] - N[0] + 1 }, (_, i) => cota(N[0] + i)), cota(lp(p)), dzP(p)].join(),
     )
   }
   // m² que la grada le pasa a las circulaciones: huecos de vomitorios y pasillos
@@ -16440,7 +16438,7 @@
       if (fi) {
         h +=
           sg3("pa", [[0, "Sentados"], [1, "Parados"]], g.pa ? 1 : 0) +
-          `<div class="num n3">${c1("h", "Huella (m)", n2(f.h))}${c1("c", "Contrahuella (m)", (+f.c.toFixed(3)).toLocaleString("es-AR"))}${c1("a", "Ángulo (°)", gr2(vlm(p).a))}</div>` +
+          `<div class="num n3">${c1("h", "Huella (m)", n2(f.h))}${c1("c", "Contrahuella (m)", g.cs || (isI(p).on && isI(p).aj) ? "varía" : (+f.c.toFixed(3)).toLocaleString("es-AR"))}${c1("a", "Ángulo (°)", gr2(vlm(p).a))}</div>` +
           tbIsoH(p) +
           `<div class="num">${c1("w", "Ancho por persona (m)", n2(tbW(p)))}</div>` +
           `<p class="s">${c.fi.length} filas y ${n0.format(c.ml)} m de fila. ${f.re > 0.02 && tbPar(p).uni ? `Sobran ${n2(f.re)} m de fondo: ` : ""}</p>` +
@@ -16477,12 +16475,10 @@
         h += `<h3 class="tbT">Debajo de la grada</h3><div class="num">${c1("hm", "Altura libre mínima (m)", n2(hm))}</div><p class="s">${n0.format(b.m)} m² aprovechables sobre ${nom(b.l).toLowerCase()}, sin contar la estructura.</p>`
       }
     }
-    return acc("gr", "Grada", tbTx(p), h)
-  }
-  function tbIsoH() {
-    return ""
+    return acc("gr", "Grada", tbTx(p), h) + isoH(p)
   }
   function tbOye(p) {
+    isoOye(p)
     const f = $("ficha"),
       con = (fn) => {
         marca()
@@ -16569,6 +16565,10 @@
         if (k === "a" || k === "c") {
           marca()
           const f0 = tbFilas(p)
+          if (p.gr.cs || isI(p).aj) {
+            const { cs, ...g } = p.gr
+            p.gr = { ...g, ...(g.i ? { i: { ...g.i, aj: 0 } } : {}) }
+          }
           p.v = { ...vlm(p), a: k === "a" ? li(1, 60) : (Math.atan(li(0.05, 1.2) / f0.hr) * 180) / PI }
           return cambio()
         }
@@ -16576,6 +16576,7 @@
           if (k === "h") {
             // cambiar la huella deja quieta la pendiente
             g.h = li(0.25, 3)
+            delete g.cs
           } else if (k === "w") g.w = li(0.3, 2)
           else if (k === "ps.w") g.ps = { ...g.ps, w: li(0.6, 6) }
           else if (k === "ps.n") g.ps = { ...g.ps, n: Math.round(li(4, 80)) }
@@ -16648,6 +16649,559 @@
     p.gr = f(a0, a1)
     n.gr = f(b0, b1)
     for (const q of [p, n]) if (!q.gr.f && !(q.gr.vo && q.gr.vo.length)) delete q.gr
+  }
+  // ===== isóptica: qué ve cada fila por encima de la de adelante, y si la grada es cómoda y segura
+  // p.gr.i: { on, aj ajustar la geometría, c margen buscado (m), o altura del ojo, d y h foco, cf margen propio de una fila }
+  // p.gr.cs: contrahuella propia de cada fila, cuando no sigue ni al ángulo ni a la isóptica
+  const LM0 = { c1: 60, c2: 90, c3: 120, as: 35, ap: 25, am: 30, n: 28, w: 0.5, pl: 0.4, es: 0.2 },
+    lm = () => ({ ...LM0, ...(UI.lm || {}) }),
+    clC = (c) => {
+      const l = lm(),
+        m = c * 1000 + 0.05
+      return m >= l.c3 ? 3 : m >= l.c2 ? 2 : m >= l.c1 ? 1 : 0
+    },
+    ClN = ["Mala", "Justa", "Buena", "Óptima"],
+    ClC = ["#d0121f", "#c98200", "#2f9e44", "#0b7285"],
+    isI = (p) => p.gr.i || {},
+    ojoI = (p) => isI(p).o || (p.gr.pa ? 1.6 : 1.2),
+    // parados: la gente se corre de costado, así que se mira por encima de la que está dos filas adelante
+    saI = (p) => (p.gr.pa ? 2 : 1),
+    adI = (p) => (p.gr.h || 0.8) * 0.55
+  function canI() {
+    const q0 = G.cancha,
+      c = P.find((p) => p.e === CANCHA)
+    return c ? { p: c, z: cota(lp(c)) + dzP(c) } : { p: { f: "r", x: q0[0], y: q0[1], g: q0[4], w: q0[2] / q0[3], m: q0[2] * q0[3] }, z: 0 }
+  }
+  // distancia de un punto a la línea de cancha más cercana
+  function disI(m) {
+    const c = canI().p,
+      [a, b] = medio(c),
+      q = rot(m, [c.x, c.y], -c.g),
+      x = Math.abs(q[0] - c.x) - a,
+      y = Math.abs(q[1] - c.y) - b
+    return Math.hypot(Math.max(0, x), Math.max(0, y))
+  }
+  const claI = () => {
+    const c = canI()
+    return [c.p.x, c.p.y, c.p.g, c.p.m, c.p.w, c.z].join()
+  }
+  // distancia de la primera línea al foco: manda el punto de la grada que está más cerca de la cancha
+  function focI(p) {
+    return tbMe(
+      "fo",
+      p,
+      () => {
+        const a = tbPar(p)
+        let d = 1e9,
+          t0 = 0.5
+        for (let i = 0; i <= 24; i++) {
+          const x = disI(a.pt(i / 24, 0))
+          if (x < d - 1e-6) (d = x), (t0 = i / 24)
+        }
+        const at = disI(a.pt(t0, tbDm(p)))
+        return { D: Math.max(0.3, d + (isI(p).d || 0)), d, t: t0, mal: at < d - 0.5, h: isI(p).h || 0 }
+      },
+      claI(),
+    )
+  }
+  const zbI = (p) => cota(lp(p)) + dzP(p) - canI().z
+  function tbAlt(p, n, c, hr, fo) {
+    const i = p.gr.i,
+      cs = p.gr.cs
+    if (i && i.on && i.aj && tbPuede(p)) {
+      const f = focI(p),
+        v = vlm(p),
+        k = saI(p),
+        up = v.t === "c" ? v.h : v.j ? 0 : c + v.h / Math.cos(rad(v.a)),
+        R0 = zbI(p) + up + ojoI(p) - f.h,
+        D = (j) => f.D + fo + j * hr + adI(p),
+        C = (j) => (i.cf && i.cf[j] != null ? i.cf[j] : i.c || 0.09),
+        z = [0]
+      for (let j = 1; j < n; j++) {
+        const a = j - k
+        // la recta desde el foco, apoyada en el margen buscado sobre la cabeza de adelante
+        const q = a < 0 ? null : ((R0 + z[a] + C(j)) * D(j)) / D(a) - R0
+        z.push(q == null ? NaN : Math.max(z[j - 1] + 0.08, Math.min(z[j - 1] + 1.2, q)))
+        if (k === 2 && j === 1) z[1] = Math.max(0.08, Math.min(0.6, (((R0 + C(2)) * D(2)) / D(0) - R0) / 2))
+      }
+      return z
+    }
+    const z = [0]
+    for (let j = 1; j < n; j++) z.push(z[j - 1] + (cs && cs[j] != null ? cs[j] : c))
+    return z
+  }
+  // margen de cada fila
+  function isoI(p) {
+    return tbMe(
+      "is",
+      p,
+      () => {
+        const f = focI(p),
+          F = tbFilas(p).R.filter((r) => r.i != null),
+          k = saI(p),
+          e = zbI(p) + ojoI(p) - f.h,
+          R = F.map((r) => e + r.z),
+          D = F.map((r) => f.D + r.s0 + adI(p)),
+          r = F.map((x, j) => ({ i: j, z: x.z, c: j < k ? null : R[j] * (D[j - k] / D[j]) - R[j - k] })),
+          l = r.filter((x) => x.c != null)
+        const mi = l.length ? Math.min(...l.map((x) => x.c)) : null
+        return { r, mi, me: l.length ? l.reduce((a, x) => a + x.c, 0) / l.length : null, n: [0, 1, 2, 3].map((q) => l.filter((x) => clC(x.c) === q).length), f }
+      },
+      claI() + zbI(p),
+    )
+  }
+  // ---------- qué tapa la vista: otras masas entre el ojo y la cancha
+  function tapaI(p) {
+    const ot = P.filter((o) => o !== p && o.e !== CANCHA)
+    return tbMe(
+      "ta",
+      p,
+      () => {
+        const a = tbPar(p),
+          F = tbFilas(p).R.filter((r) => r.i != null),
+          c = canI(),
+          zb = cota(lp(p)) + dzP(p),
+          O = ot.map((o) => {
+            const q = cir3(o),
+              f = perfil(o, q),
+              z = cota(lp(o)) + dzP(o)
+            return { o, q, f, z, b: caja(q), z0: z + (f.mn || 0), z1: z + f.b }
+          }),
+          // la línea cercana, el centro de la cancha y una pelota alta sobre el centro
+          B = [
+            ["la línea de cancha más cercana", null, 0],
+            ["el centro de la cancha", [c.p.x, c.p.y], 0],
+            ["una pelota a 10 m sobre el centro", [c.p.x, c.p.y], 10],
+          ],
+          r = B.map(() => null)
+        const near = (m) => {
+          const [A2, B2] = medio(c.p),
+            q = rot(m, [c.p.x, c.p.y], -c.p.g),
+            l = [Math.max(-A2, Math.min(A2, q[0] - c.p.x)), Math.max(-B2, Math.min(B2, q[1] - c.p.y))]
+          return rot([c.p.x + l[0], c.p.y + l[1]], [c.p.x, c.p.y], c.p.g)
+        }
+        for (const t of [0.12, 0.5, 0.88])
+          for (const f of F) {
+            if (a.D(t) < f.s1 - 1e-3) continue
+            const m = a.pt(t, f.s0 + adI(p)),
+              z = zb + f.z + ojoI(p)
+            B.forEach((x, n) => {
+              if (r[n] && r[n].i <= f.i) return
+              const g = x[1] || near(m),
+                gz2 = c.z + x[2],
+                L = Math.hypot(g[0] - m[0], g[1] - m[1]),
+                lo = Math.min(z, gz2),
+                hi2 = Math.max(z, gz2),
+                bx = [Math.min(m[0], g[0]), Math.min(m[1], g[1]), Math.max(m[0], g[0]), Math.max(m[1], g[1])]
+              for (const o of O) {
+                if (o.b[0] > bx[2] || o.b[2] < bx[0] || o.b[1] > bx[3] || o.b[3] < bx[1] || o.z0 > hi2 || o.z1 < lo) continue
+                const N2 = Math.max(12, Math.ceil(L / 0.6))
+                for (let j = 1; j < N2; j++) {
+                  const u = j / N2,
+                    y = [m[0] + (g[0] - m[0]) * u, m[1] + (g[1] - m[1]) * u],
+                    h = z + (gz2 - z) * u
+                  if (h < o.z0 || h > o.z1 || !dentro(y, o.q)) continue
+                  if (h > o.z + o.f.lo(...y) + 0.02 && h < o.z + o.f.hi(...y) - 0.02) {
+                    r[n] = { i: f.i, o: o.o, x: x[0] }
+                    break
+                  }
+                }
+                if (r[n] && r[n].i === f.i) break
+              }
+            })
+          }
+        return r.filter(Boolean)
+      },
+      claI() + ot.map((o) => tbK(o) + lp(o) + dzP(o)).join("/") + JSON.stringify(H),
+    )
+  }
+  // ---------- comodidad y seguridad
+  // cada renglón: [qué, valor, 0 no cumple | 1 justo | 2 bien, comentario]
+  function segI(p) {
+    const l = lm(),
+      v = vlm(p),
+      fi = tbF(p) ? tbFilas(p) : null,
+      pa = p.gr && p.gr.pa,
+      o = []
+    let am = v.t === "r" ? 0 : p.vs && !fi ? Math.max(v.a, p.vs.a) : v.a
+    if (fi) am = (Math.atan(fi.cM / fi.hr) * 180) / PI
+    const li = pa ? l.ap : l.as
+    o.push(["Pendiente", gr2(+am.toFixed(1)) + "°", am > li + 0.05 ? 0 : !pa && am > l.am + 0.05 ? 1 : 2, am > li + 0.05 ? `Supera los ${gr2(li)}° para público ${pa ? "parado" : "sentado"}.` : !pa && am > l.am + 0.05 ? "Empinada: entra, pero impresiona y cansa." : "Dentro de lo cómodo."])
+    if (!fi) return o
+    const c = tbCuenta(p),
+      m = fi.cM / 2
+    o.push(["Escalón de los pasillos", n0.format(m * 100) + " cm", m > l.es + 0.002 ? 1 : 2, m > l.es + 0.002 ? `Dos por fila. Más de ${n0.format(l.es * 100)} cm cansa y es más fácil tropezar.` : "Dos por fila, cómodo de subir."])
+    if (!pa) {
+      const q = fi.h - 0.4
+      o.push(["Paso entre filas", n0.format(q * 100) + " cm", q < l.pl - 0.002 ? 0 : 2, q < l.pl - 0.002 ? `Menos de los ${n0.format(l.pl * 100)} cm de paso. Hace falta más huella.` : "Con la butaca plegada, de 40 cm."])
+      if (tbW(p) < l.w - 0.001) o.push(["Ancho por butaca", n2(tbW(p)) + " m", 0, `Menos de ${n2(l.w)} m.`])
+    }
+    if (!(p.gr.ps && p.gr.ps.no)) o.push(["Lugares entre pasillos", n0.format(c.mx), c.mx > l.n ? 0 : 2, c.mx > l.n ? `Más de ${l.n}. Los tramos con salida por un solo lado cuentan doble.` : "Dentro de lo recomendado."])
+    else o.push(["Pasillos", "Sin pasillos", 0, "La gente no tiene por dónde salir de la fila."])
+    const vo = tbVo(p),
+      N2 = c.n + c.na
+    if (vo.length) {
+      const w = vo.reduce((a, x) => a + x.w, 0),
+        e = vo.some((x) => x.w < 1.2)
+      o.push(["Público por vomitorio", n0.format(N2 / vo.length), e ? 0 : 2, `${n0.format(N2 / w)} personas por metro de salida.${e ? " Hay uno de menos de 1,20 m." : " Falta la norma para decir si alcanza."}`])
+    } else o.push(["Salidas", "Sin vomitorios", 1, "Todos salen por arriba o por abajo de la grada."])
+    return o
+  }
+  const SeC = ["#d0121f", "#c98200", "#2f9e44"],
+    veI = (o) => {
+      const m = Math.min(...o.map((x) => x[2]))
+      return m === 2 ? ["Cómoda", 2] : m === 1 ? ["Se puede mejorar", 1] : ["Fuera de las referencias", 0]
+    }
+  let fiI = null // fila elegida
+  function isoTx(p) {
+    if (vlm(p).t === "r") return ""
+    const s = veI(segI(p)),
+      i = tbF(p) && isI(p).on ? isoI(p) : null
+    return (i && i.mi != null ? "Visual " + ClN[clC(i.mi)].toLowerCase() + ", " : "") + s[0].toLowerCase()
+  }
+  const badI = (t, c) => `<b class="bdI" style="background:${c}">${t}</b>`
+  function isoH(p) {
+    if (!tbPuede(p)) return ""
+    const l = lm(),
+      fi = tbF(p),
+      i = fi ? isI(p) : {},
+      c1 = (k, t, v, x = "") => `<label for="i_${k}">${t}<input id="i_${k}" data-i="${k}" inputmode="decimal" value="${v}" ${x}></label>`,
+      s3 = (k, L, v) => `<div class="seg" role="group">${L.map(([a, n]) => `<button data-is="${k}|${a}" class="${+v === +a ? "on" : ""}" aria-pressed="${+v === +a}">${n}</button>`).join("")}</div>`
+    let h = ""
+    if (!fi) h += `<p class="s">La visual se calcula fila por fila. Activá “Con filas” en Grada.</p>`
+    else {
+      h += s3("on", [[0, "Sin isóptica"], [1, "Calcular isóptica"]], i.on ? 1 : 0)
+      if (i.on) {
+        const r = isoI(p),
+          f = r.f,
+          n = r.r.length,
+          q = fiI != null && fiI < n ? fiI : null
+        if (f.mal) h += `<p class="s mas">Esta grada sube hacia la cancha: girá la pendiente en Volumen.</p>`
+        else if (f.D < 1) h += `<p class="s mas">La primera fila está pegada al foco o lo pisa: la isóptica no se puede calcular bien. Alejá la grada o corré el foco hacia adentro.</p>`
+        else if (i.aj && r.mi < (i.c || 0.09) - 0.001 && !i.cf) h += `<p class="s mas">No llega al margen buscado: la contrahuella tiene un tope de 1,20 m.</p>`
+        if (r.mi != null)
+          h +=
+            `<p class="visI">${badI(ClN[clC(r.mi)], ClC[clC(r.mi)])} <span>La peor fila ve <b>${n0.format(r.mi * 1000)} mm</b> por encima de la de adelante. Promedio: ${n0.format(r.me * 1000)} mm.</span></p><div class="baI" role="img" aria-label="Filas por calidad visual">${r.n.map((x, j) => (x ? `<i style="flex:${x};background:${ClC[j]}" title="${ClN[j]}: ${x} filas"></i>` : "")).join("")}</div><p class="s">${r.n.map((x, j) => (x ? `${x} ${ClN[j].toLowerCase()}${x > 1 && j !== 3 ? "s" : x > 1 ? "s" : ""}` : "")).filter(Boolean).join(", ")}.</p>`
+        h +=
+          `<div class="num">${c1("c", "Margen buscado (mm)", n0.format((i.c || 0.09) * 1000))}${c1("o", "Altura del ojo (m)", n2(ojoI(p)))}${c1("d", "Foco, dentro de la línea (m)", n2(i.d || 0))}${c1("h", "Foco, altura (m)", n2(i.h || 0))}</div><p class="s">Foco a ${n2(f.D)} m de la primera fila${i.d || i.h ? "" : ", en la línea de cancha más cercana"}.${p.gr.pa ? " Parados: se compara con la persona que está dos filas adelante." : ""}</p>` +
+          `<p class="s ex0">Ajustar la grada a la isóptica</p>${s3("aj", [[0, "No, solo informar"], [1, "Sí"]], i.aj ? 1 : 0)}<p class="s">${i.aj ? `La altura de cada fila sigue a la curva: contrahuellas de ${n2(Math.min(...r.r.slice(1).map((x, j) => x.z - r.r[j].z)))} a ${n2(Math.max(...r.r.slice(1).map((x, j) => x.z - r.r[j].z)))} m. Al apagarlo, la grada queda como está.` : "La grada no cambia aunque la visual no cumpla."}</p>` +
+          `<h3 class="tbT">Fila por fila</h3><div class="num">${c1("fi", `Fila (1 a ${n})`, q == null ? "" : q + 1)}${q ? (i.aj ? c1("cf", "Margen de esta fila (mm)", n0.format((i.cf && i.cf[q] != null ? i.cf[q] : i.c || 0.09) * 1000)) : c1("cs", "Contrahuella de esta fila (m)", n2(r.r[q].z - r.r[q - 1].z))) : ""}</div>` +
+          (q == null
+            ? `<p class="s">Escribí un número, o tocá una persona en el corte.</p>`
+            : r.r[q].c == null
+              ? `<p class="s">No tiene a nadie adelante.</p>`
+              : `<p class="s">${badI(ClN[clC(r.r[q].c)], ClC[clC(r.r[q].c)])} Ve ${n0.format(r.r[q].c * 1000)} mm por encima. Está ${n2(r.r[q].z - r.r[0].z)} m más alta que la primera fila.</p>`) +
+          (i.cf || p.gr.cs ? `<button id="iCl">Volver todas las filas a la regla general</button>` : "") +
+          `<button id="iCo" class="pri">Ver en corte</button>`
+        const ta = tapaI(p)
+        h += `<h3 class="tbT">Qué tapa la vista</h3>${ta.length ? ta.map((x) => `<p class="s mas">Desde la fila ${x.i + 1}, ${esc(E[x.o.e].n)} en ${noc(lp(x.o))} tapa ${x.x}.</p>`).join("") : `<p class="s">Ninguna otra masa tapa la cancha ni una pelota a 10 m de altura. No cuenta lo existente.</p>`}`
+      }
+    }
+    const s = segI(p),
+      v = veI(s)
+    h +=
+      `<h3 class="tbT">Comodidad y seguridad</h3><p class="visI">${badI(v[0], SeC[v[1]])}</p><ul class="liI">${s.map((x) => `<li><i style="background:${SeC[x[2]]}"></i><span><b>${x[0]}: ${x[1]}</b>${x[3]}</span></li>`).join("")}</ul>` +
+      `<p class="s">Referencias de FIFA, UEFA y la Green Guide británica. No verifica la norma argentina.</p>` +
+      `<details class="lmI"${UI.lmA ? " open" : ""}><summary>Cambiar los límites</summary><div class="num">${[
+        ["as", "Pendiente máx. sentados (°)"],
+        ["ap", "Pendiente máx. parados (°)"],
+        ["am", "Cómoda hasta (°)"],
+        ["n", "Lugares entre pasillos"],
+        ["c1", "Visual justa desde (mm)"],
+        ["c2", "Buena desde (mm)"],
+        ["c3", "Óptima desde (mm)"],
+      ]
+        .map(([k, t]) => c1("lm." + k, t, gr2(l[k])))
+        .join("")}</div><p class="s">Se guardan en este navegador.</p>${UI.lm ? '<button id="iLm">Volver a los de arranque</button>' : ""}</details>`
+    return acc("is", "Visual y comodidad", isoTx(p), h)
+  }
+  function tbIsoH(p) {
+    const f = tbFilas(p)
+    if (isI(p).on && isI(p).aj) return `<p class="s">La contrahuella la pone la isóptica: hasta ${n2(f.cM)} m. Para volver al ángulo, apagá el ajuste en Visual y comodidad.</p>`
+    return p.gr.cs ? `<p class="s">Hay filas con contrahuella propia, hasta ${n2(f.cM)} m. Si escribís la contrahuella o el ángulo, quedan todas iguales.</p>` : ""
+  }
+  function isoOye(p) {
+    const f = $("ficha"),
+      con = (fn) => {
+        marca()
+        const g = JSON.parse(JSON.stringify(p.gr))
+        g.i = g.i || {}
+        fn(g)
+        p.gr = g
+        cambio()
+        if (enC()) dib3()
+      },
+      // la grada queda con la forma que tiene ahora
+      hela = (g) => {
+        const r = tbFilas(p).R.filter((x) => x.i != null)
+        g.cs = r.map((x, j) => (j ? r4(x.z - r[j - 1].z) : 0))
+      }
+    f.querySelectorAll("[data-is]").forEach(
+      (b) =>
+        (b.onclick = () => {
+          const [k, v] = b.dataset.is.split("|")
+          if (!!+v === !!isI(p)[k]) return
+          con((g) => {
+            if (k === "aj" && +v) delete g.cs
+            if ((k === "aj" || k === "on") && !+v && isI(p).aj && isI(p).on) hela(g), delete g.i.aj
+            +v ? (g.i[k] = 1) : delete g.i[k]
+          })
+        }),
+    )
+    const lmD = f.querySelector(".lmI")
+    if (lmD)
+      lmD.ontoggle = () => {
+        UI.lmA = lmD.open ? 1 : 0
+        guardaUI()
+      }
+    if ($("iLm"))
+      $("iLm").onclick = () => {
+        delete UI.lm
+        guardaUI()
+        ficha()
+        redib()
+      }
+    if ($("iCl"))
+      $("iCl").onclick = () =>
+        con((g) => {
+          delete g.i.cf
+          delete g.cs
+        })
+    if ($("iCo")) $("iCo").onclick = () => verI(p)
+    f.querySelectorAll("[data-i]").forEach((x) => {
+      x.onfocus = () => x.select()
+      x.onkeydown = (e) => e.key === "Enter" && x.blur()
+      x.onchange = () => {
+        const v = num(x.value),
+          k = x.dataset.i,
+          li = (a, b) => {
+            if (v < a || v > b) avisar(`Tiene que estar entre ${gr2(a)} y ${gr2(b)}.`)
+            return Math.max(a, Math.min(b, v))
+          }
+        if (k === "fi") {
+          fiI = isFinite(v) && v >= 1 ? Math.min(isoI(p).r.length, Math.round(v)) - 1 : null
+          ficha()
+          if (enC()) dib3()
+          return
+        }
+        if (!isFinite(v)) return cambio()
+        if (k.startsWith("lm.")) {
+          UI.lm = { ...(UI.lm || {}), [k.slice(3)]: li(1, 500) }
+          guardaUI()
+          ficha()
+          if (enC()) dib3()
+          return
+        }
+        con((g) => {
+          if (k === "c") g.i.c = li(0, 400) / 1000
+          else if (k === "o") g.i.o = li(0.8, 2.2)
+          else if (k === "d") g.i.d = r2(li(-30, 60))
+          else if (k === "h") g.i.h = r2(li(0, 20))
+          else if (k === "cf") g.i.cf = { ...g.i.cf, [fiI]: li(0, 400) / 1000 }
+          else if (k === "cs") {
+            if (!g.cs) hela(g)
+            g.cs[fiI] = r4(li(0.05, 1.2))
+          }
+        })
+      }
+    })
+  }
+  // abre un corte que pasa por la mitad de la grada, de frente a la cancha. Usa uno que ya sirva o crea otro
+  async function verI(p) {
+    const a = tbPar(p),
+      d = a.dir(0.5),
+      sir = (c) => {
+        const P0 = planoC(c)
+        return Math.abs(P0.r[0] * d[0] + P0.r[1] * d[1]) > 0.97 && filI(p, P0).length > 2
+      }
+    let c = CT.find(sir)
+    if (!c) {
+      const f = focI(p),
+        // evita caer justo sobre un pasillo o un vomitorio
+        lib = [0.5, 0.46, 0.54, 0.42, 0.58, 0.38, 0.62].find((t) => !tbVo(p).some((v) => t > v.t0 && t < v.t1)) || 0.5,
+        e = a.dir(lib),
+        o = a.pt(lib, 0),
+        D = a.D(lib)
+      marca()
+      c = { k: seq++, n: otraL(), a: [o[0] - e[0] * (f.d + 25), o[1] - e[1] * (f.d + 25)].map(r2), b: [o[0] + e[0] * (D + 15), o[1] + e[1] * (D + 15)].map(r2), s: 1 }
+      CT.push(c)
+      cambio()
+      avisar(`Se agregó el Corte ${c.n}, por el medio de la grada.`)
+    }
+    CA.iso = true
+    await abreC(c.k, "2")
+    const P0 = planoC(c),
+      l = filI(p, P0)
+    if (l.length) {
+      const z = cota(lp(p)) + dzP(p),
+        u = [l[0].u, l[l.length - 1].u, focU(p, P0, l[0].u)]
+      encuadraC(Math.min(...u) - 3, Math.max(...u) + 3, Math.min(0, z) - 1, z + perfil(p).b + 3)
+    }
+  }
+  // dónde cruza el corte cada fila: u a lo largo del corte
+  function filI(p, P0) {
+    const a = tbPar(p),
+      F = tbFilas(p).R.filter((r) => r.i != null),
+      vo = tbVo(p),
+      n = Math.ceil(P0.L / 0.1),
+      o = []
+    let b = null
+    for (let i = 0; i <= n; i++) {
+      const u = (P0.L * i) / n,
+        m = deCU(P0, u),
+        [t, s] = a.inv(...m),
+        q = a.pt(t, s),
+        ok = Math.hypot(q[0] - m[0], q[1] - m[1]) < 0.05 && s > -0.05 && s < a.D(t)
+      if (ok && b)
+        for (const r of F) {
+          const x = r.s0 + adI(p)
+          if (b.s <= x === s <= x || r.s1 > a.D(t) + 1e-3) continue
+          const k = (x - b.s) / (s - b.s || 1)
+          if (!vo.some((v) => t > v.t0 && t < v.t1 && r.s0 >= v.s0 - 1e-3 && r.s1 <= v.s1 + 1e-3)) o.push({ i: r.i, u: b.u + (u - b.u) * k, z: r.z, t })
+        }
+      b = ok ? { u, s } : null
+    }
+    const v = new Map()
+    for (const x of o) if (!v.has(x.i)) v.set(x.i, x)
+    return [...v.values()].sort((x, y) => x.i - y.i)
+  }
+  // el foco en este corte: donde cruza la línea de cancha más cercana, más lo que se haya corrido
+  function focU(p, P0, u0) {
+    const c = cir3(canI().p),
+      l = []
+    for (let i = 0; i < c.length; i++) {
+      const a = aCU(P0, ...c[i]),
+        b = aCU(P0, ...c[(i + 1) % c.length])
+      if (a[1] > 0 === b[1] > 0) continue
+      l.push(a[0] + ((b[0] - a[0]) * a[1]) / (a[1] - b[1]))
+    }
+    const f = focI(p),
+      d = tbPar(p).dir(0.5),
+      k = d[0] * P0.r[0] + d[1] * P0.r[1] > 0 ? -1 : 1
+    if (!l.length) return u0 + k * (f.D + adI(p))
+    const n = l.sort((x, y) => Math.abs(x - u0) - Math.abs(y - u0))[0]
+    return n + k * (isI(p).d || 0)
+  }
+  const verdI = () => enC() && cx && vm === "2" && CA.iso !== false && !CA.sd
+  const capI = capaC
+  capaC = function () {
+    capI()
+    if (!verdI()) return
+    const P0 = cx,
+      f1 = (v) => v.toFixed(1),
+      z = oc.z
+    let h = ""
+    for (const p of P) {
+      if (!p.gr || !isI(p).on || !tbF(p)) continue
+      const d = tbPar(p).dir(0.5),
+        co = d[0] * P0.r[0] + d[1] * P0.r[1]
+      if (Math.abs(co) < 0.5) continue
+      const l = filI(p, P0)
+      if (l.length < 2) continue
+      const k = co > 0 ? -1 : 1,
+        zb = cota(lp(p)) + dzP(p),
+        zc = canI().z + (isI(p).h || 0),
+        uf = focU(p, P0, l[0].u),
+        F = pxC(uf, zc),
+        oj = ojoI(p),
+        pa = p.gr.pa,
+        sa = saI(p),
+        se = p.k === sel,
+        M = new Map(l.map((x) => [x.i, x])),
+        // el margen real en este corte
+        ma = (x) => {
+          const y = M.get(x.i - sa)
+          if (!y) return null
+          const Da = Math.abs(y.u - uf),
+            Db = Math.abs(x.u - uf)
+          return Db < 0.1 ? null : (zb + x.z + oj - zc) * (Da / Db) - (zb + y.z + oj - zc)
+        }
+      const li = [],
+        ge = []
+      for (const x of l) {
+        const c = ma(x),
+          e = pxC(x.u, zb + x.z + oj),
+          col = c == null ? K3("#a9aec4", "#5d6377") : ClC[clC(c)],
+          on = se && fiI === x.i
+        li.push(`<path d="M${f1(e[0])} ${f1(e[1])}L${f1(F[0])} ${f1(F[1])}" stroke="${on ? "#E20613" : col}" stroke-width="${on ? 2.2 : 0.9}" opacity="${on ? 1 : 0.5}"/>`)
+        // persona de perfil, en metros: x hacia la cancha
+        const m = (a, b) => {
+            const q = pxC(x.u + k * a, zb + x.z + b)
+            return f1(q[0]) + " " + f1(q[1])
+          },
+          w = Math.max(1.4, 0.13 * z)
+        let g = `<circle cx="${f1(e[0])}" cy="${f1(e[1])}" r="${f1(Math.max(1.8, 0.115 * z))}" fill="${col}"/>`
+        if (z > 7)
+          g += pa
+            ? `<path d="M${m(-0.03, oj - 0.2)}L${m(-0.03, 0.82)}L${m(-0.01, 0.02)}" stroke="${col}" stroke-width="${f1(w * 1.4)}"/>`
+            : `<path d="M${m(-0.08, oj - 0.2)}L${m(-0.13, 0.5)}L${m(0.24, 0.5)}L${m(0.27, 0.02)}" stroke="${col}" stroke-width="${f1(w * 1.25)}"/><path d="M${m(-0.3, 0.41)}L${m(0.14, 0.41)}M${m(-0.24, 0.4)}L${m(-0.24, 0)}" stroke="${K3("#c9cbd6", "#3b3f4d")}" stroke-width="${f1(Math.max(1, 0.05 * z))}" stroke-linecap="butt"/>`
+        if (c != null && z * tbFilas(p).h > 26) g += `<text x="${f1(e[0] + k * -0.16 * z)}" y="${f1(e[1] - 0.17 * z)}" text-anchor="${k > 0 ? "end" : "start"}" fill="${col}" style="font-size:12px">${n0.format(c * 1000)}</text>`
+        if (on && c != null) {
+          const y = M.get(x.i - sa),
+            a = pxC(y.u, zb + y.z + oj),
+            b = pxC(y.u, zb + y.z + oj + c)
+          g += `<path d="M${f1(a[0] - 7)} ${f1(a[1])}h14M${f1(b[0] - 7)} ${f1(b[1])}h14M${f1(a[0])} ${f1(a[1])}V${f1(b[1])}" stroke="#E20613" stroke-width="2"/><text x="${f1(F[0] + (e[0] - F[0]) * 0.35)}" y="${f1(F[1] + (e[1] - F[1]) * 0.35 - 10)}" text-anchor="middle" class="me" fill="#E20613">Fila ${x.i + 1}: ${n0.format(c * 1000)} mm, ${ClN[clC(c)].toLowerCase()}</text>`
+        }
+        ge.push(`<g class="peI" data-pi="${p.k}|${x.i}">${g}<circle cx="${f1(e[0])}" cy="${f1(e[1] + 0.4 * z)}" r="${f1(Math.max(7, 0.38 * z))}" fill="transparent"/></g>`)
+      }
+      h += `<g fill="none" stroke-linejoin="round" stroke-linecap="round" ${se || !sel ? "" : 'opacity=".45"'}>${li.join("")}${ge.join("")}<g class="foI" data-fo="${p.k}"><circle cx="${f1(F[0])}" cy="${f1(F[1])}" r="16" fill="transparent"/><circle cx="${f1(F[0])}" cy="${f1(F[1])}" r="7" fill="#fff" stroke="#E20613" stroke-width="2.6"/><path d="M${f1(F[0] - 12)} ${f1(F[1])}h24M${f1(F[0])} ${f1(F[1] - 12)}v24" stroke="#E20613" stroke-width="1.6"/></g><text x="${f1(F[0])}" y="${f1(F[1] + 28)}" text-anchor="middle" fill="#E20613">Foco</text></g>`
+    }
+    if (h) $("cs").insertAdjacentHTML("beforeend", h)
+  }
+  {
+    // el foco se arrastra en el corte; tocar una persona elige su fila
+    let d = null
+    const s = $("cs"),
+      en = (e) => {
+        const b = s.getBoundingClientRect()
+        return [oc.x + (e.clientX - b.left - W / 2) / oc.z, oc.y - (e.clientY - b.top - A / 2) / oc.z]
+      }
+    s.addEventListener("pointerdown", (e) => {
+      const f = e.target.closest("[data-fo]"),
+        q = e.target.closest("[data-pi]")
+      if (e.button || (!f && !q) || modo !== "ed" || gC) return
+      e.stopPropagation()
+      const k = f ? +f.dataset.fo : +q.dataset.pi.split("|")[0],
+        p = pz(k)
+      if (!p) return
+      if (q) {
+        fiI = +q.dataset.pi.split("|")[1]
+        ab = "is"
+        sel !== k ? elegir(k) : ficha()
+        dib3()
+        return
+      }
+      d = { p, id: e.pointerId, ft: foto(), mov: 0 }
+      s.setPointerCapture(e.pointerId)
+    })
+    s.addEventListener("pointermove", (e) => {
+      if (!d || e.pointerId !== d.id) return
+      const [u, z] = en(e),
+        p = d.p,
+        P0 = cx,
+        l = filI(p, P0)
+      if (!l.length) return
+      d.mov = 1
+      const q = tbPar(p).dir(0.5),
+        k = q[0] * P0.r[0] + q[1] * P0.r[1] > 0 ? -1 : 1,
+        b0 = focU({ ...p, gr: { ...p.gr, i: { ...p.gr.i, d: 0 } } }, P0, l[0].u)
+      let D = Math.round(((u - b0) * k) / 0.05) * 0.05,
+        H2 = Math.max(0, Math.round((z - canI().z) / 0.05) * 0.05)
+      if (Math.abs(D) * oc.z < 8) D = 0
+      if (H2 * oc.z < 8) H2 = 0
+      p.gr = { ...p.gr, i: { ...p.gr.i, d: r2(D), h: r2(H2) } }
+      if (isI(p).aj) arma3()
+      else dib3()
+    })
+    for (const n of ["pointerup", "pointercancel"])
+      s.addEventListener(n, (e) => {
+        if (!d || e.pointerId !== d.id) return
+        const x = d
+        d = null
+        if (!x.mov) return
+        marca(x.ft)
+        cambio()
+      })
   }
 
   function medir() {
