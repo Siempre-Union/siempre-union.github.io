@@ -4750,7 +4750,7 @@
         return false
       }
     },
-    filaW = (f) => ({ id: f.id, n: f.nombre, s: f.estado, b: f.estado, bn: f.nombre, v: f.version, t: Date.parse(f.cambiada) || Date.now(), au: f.autor })
+    filaW = (f) => ({ id: f.id, n: f.nombre, s: f.estado, b: f.estado, bn: f.nombre, v: f.version, t: Date.parse(f.cambiada) || Date.now(), au: f.autor, q: !!f.bloqueada })
   function iniciaW() {
     AL.l = WEB.filas.filter((f) => !f.borrada).map(filaW)
     // lo que quedó sin guardar la última vez
@@ -4770,6 +4770,7 @@
     const q = [new URLSearchParams(location.search).get("alt"), localStorage.getItem("cau-abre")]
     AL.a = (q.map((i) => AL.l.find((x) => x.id === i)).find(Boolean) || [...AL.l].sort((a, b) => b.t - a.t)[0]).id
     poner(act().s)
+    miraW(act().nu || sucia(act()) ? "e" : "")
     nube = "ok"
     pintaAl()
     pintaFj()
@@ -4803,6 +4804,7 @@
       AL.l = AL.l.filter((x) => x !== a)
       if (!AL.l.length) AL.l = [{ id: idA(), n: "Alternativa 1", s: foto(), b: "", bn: "", v: 0, nu: 1, t: Date.now() }]
       if (AL.a === a.id) {
+        if (edA === "p" && foto() !== verW) return nuevaW(foto(), a.n, `${WEB.nube.quien(f.autor).nombre || "El otro equipo"} borró “${a.n}”. Lo que probabas quedó en `)
         abreAlt(AL.l[0].id)
         avisar(`${WEB.nube.quien(f.autor).nombre || "El otro equipo"} borró “${a.n}”. Abierta: ${act().n}.`)
       }
@@ -4814,6 +4816,7 @@
       if ($("dal").open) panelAl()
       return
     }
+    if ("bloqueada" in f && !!f.bloqueada !== !!a.q) candadoW(a, !!f.bloqueada, f.autor)
     if (f.version <= a.v) return
     // es mi propio guardado, que volvió antes que la respuesta: no hay nada que unir
     if (a.env && f.estado === a.env && f.version === a.v + 1) return void Object.assign(a, { v: f.version, b: f.estado, bn: f.nombre, au: f.autor, env: null })
@@ -4826,7 +4829,7 @@
       s0 = a.s
     a.s = mezcla(b0, a.s, f.estado)
     if (a.n === a.bn) a.n = f.nombre
-    if (a.id === AL.a) {
+    if (a.id === AL.a && edA === "e") {
       // deshacer solo toca lo propio: lo del otro se suma también a los pasos guardados
       const l = (h) => {
         try {
@@ -4843,6 +4846,7 @@
     delete a.nu
     pendW()
     pintaAl()
+    if (a.id === AL.a && !edA) colaW = foto()
     if (colaW) vuelcaW()
     if ($("dal").open) panelAl()
   }
@@ -4850,9 +4854,11 @@
   function vuelcaW() {
     const f = document.activeElement
     if (apW || (f && /INPUT|TEXTAREA|SELECT/.test(f.tagName) && f.type !== "range" && f.closest("#ficha,#aux,#pisos"))) return
-    absorbeW(act())
+    if (edA === "e") absorbeW(act())
+    else if (foto() !== verW) return void (colaW = false)
     colaW = false
     poner(act().s)
+    verW = foto()
     if (typeof sel === "number" && !P.some((p) => p.k === sel)) sel = null
     if (si && !Y.some((y) => y.k === si)) si = null
     for (const k of [...ms]) if (!P.some((p) => p.k === k) && !Y.some((y) => y.k === k) && !U.some((u) => u.k === k)) ms.delete(k)
@@ -4897,6 +4903,7 @@
       subirW()
     } catch (e) {
       vaW = false
+      if (a && e && /bloqueada/.test(e.message || "")) return choqueW(a)
       ponE("no")
       if (e && /JWT|permission|row-level/i.test(e.message || "")) avisar("Se venció tu ingreso. Volvé a entrar; tus cambios están a salvo en este navegador.")
       esperaW = setTimeout(subirW, 5000)
@@ -4950,8 +4957,8 @@
       .querySelectorAll("button")
       .forEach(
         (b) =>
-          (b.onclick = () => {
-            if (b.dataset.ir === AL.a || !AL.l.some((x) => x.id === b.dataset.ir)) return
+          (b.onclick = async () => {
+            if (b.dataset.ir === AL.a || !(await saleW()) || !AL.l.some((x) => x.id === b.dataset.ir)) return
             guardaAct()
             abreAlt(b.dataset.ir)
             avisar("Abierta: " + act().n + ".")
@@ -5009,6 +5016,198 @@
     }
   }
 
+  // ===== cuidar lo ya armado: nada se guarda en una alternativa hasta que alguien decide editarla
+  // edA: "" se mira, "?" está el cartel, "p" se prueba sin guardar, "e" se edita. verW: lo que se veía antes de tocar
+  let edA = WEB ? "" : "e",
+    verW = ""
+  function miraW(m) {
+    edA = WEB ? m : "e"
+    verW = edA === "e" ? "" : foto()
+    pintaPr()
+  }
+  // cartel con varias salidas. Devuelve la elegida, o la última si se cierra
+  function elige(t, d, ops) {
+    return new Promise((r) => {
+      const q = $("preg")
+      let v = ops[ops.length - 1][0]
+      q.innerHTML = `<h2>${esc(t)}</h2><p>${esc(d)}</p><div class="ops">${ops.map((o) => `<button data-o="${o[0]}" class="${o[3] || ""}"><b>${esc(o[1])}</b>${o[2] ? `<span>${esc(o[2])}</span>` : ""}</button>`).join("")}</div>`
+      q.querySelectorAll("[data-o]").forEach(
+        (b) =>
+          (b.onclick = () => {
+            v = b.dataset.o
+            q.close()
+          }),
+      )
+      q.onclose = () => r(v)
+      q.showModal()
+      q.querySelector("[data-o]").focus()
+    })
+  }
+  const nomW = (n) => {
+    const b = n.replace(/ \(\d+\)$/, "").slice(0, 54)
+    let i = 2
+    while (AL.l.some((x) => x.n === `${b} (${i})`)) i++
+    return `${b} (${i})`
+  }
+  // guarda un armado como alternativa nueva y sigue ahí. La original no cambia
+  function nuevaW(s, de, av) {
+    const n = { id: idA(), n: nomW(de), t: Date.now(), nu: 1, v: 0, b: "", bn: "", au: WEB.yo.id, s }
+    AL.l.push(n)
+    const h = [atras, adel, sel, si, nl]
+    abreAlt(n.id)
+    ;[atras, adel, sel, si] = h
+    nl = Math.max(N[0], Math.min(N[1], h[4]))
+    cambio()
+    subir()
+    avisar((av || "Guardado como ") + n.n + ".")
+  }
+  function volverW() {
+    poner(act().s)
+    atras = []
+    adel = []
+    sel = si = pa = nodo = null
+    ms.clear()
+    miraW("")
+    cambio()
+  }
+  // pasa lo probado a la alternativa, sumado a lo que el otro haya guardado mientras tanto
+  function pasaW() {
+    const a = act(),
+      f = foto(),
+      s = mezcla(verW, f, a.s)
+    miraW("e")
+    if (s !== f) poner(s)
+    a.s = s
+    a.t = Date.now()
+    guardaAL()
+    cambio()
+    subir()
+  }
+  async function tocoW() {
+    if (edA) return
+    const a = act()
+    edA = "?"
+    // con el dedo o el mouse apretado, el cartel espera
+    while (apW) await new Promise((r) => setTimeout(r, 60))
+    if (edA !== "?" || act() !== a) return
+    if (foto() === verW) return void (edA = "")
+    while (document.querySelector("dialog[open]")) await new Promise((r) => setTimeout(r, 200))
+    if (dib && dib.p) while (dib) await new Promise((r) => setTimeout(r, 200))
+    if (edA !== "?" || act() !== a) return
+    if (a.q) {
+      const o = await elige(`“${a.n}” está bloqueada`, "Se marcó así para no cambiar algo que ya estaba bien.", [
+        ["n", "Copiar como nueva", "Tu cambio queda en una copia. Esta sigue igual."],
+        ["d", "Desbloquear y editar", "Vale para los dos."],
+        ["c", "Cancelar", "Vuelve a como estaba."],
+      ])
+      if (edA !== "?" || act() !== a) return
+      if (o === "n") return nuevaW(foto(), a.n)
+      if (o === "c") return volverW()
+      if (!(await ponQ(a, false))) return volverW()
+      return pasaW()
+    }
+    const o = await elige("¿Dónde guardo los cambios?", `Abriste “${a.n}” y empezaste a cambiarla.`, [
+      ["n", "Guardar como nueva", "Crea otra alternativa con este cambio. Esta queda como estaba."],
+      ["e", "Editar esta", "Se guarda sola y la ven los dos."],
+      ["p", "Solo probar", "No se guarda nada hasta que lo decidas."],
+    ])
+    if (edA !== "?" || act() !== a) return
+    if (o === "n") return nuevaW(foto(), a.n)
+    if (o === "e") return a.q ? ((edA = ""), tocoW()) : pasaW()
+    edA = "p"
+    pintaPr()
+  }
+  function pintaPr() {
+    let b = $("prb")
+    if (!b) {
+      b = document.createElement("div")
+      b.id = "prb"
+      b.setAttribute("role", "status")
+      b.innerHTML = '<b>Probando, sin guardar</b><button data-p="n">Guardar como nueva</button><button data-p="e">Pasar a esta</button><button data-p="c">Descartar</button>'
+      $("esc").append(b)
+      b.onclick = async (e) => {
+        const o = e.target.dataset.p
+        if (!o) return
+        const a = act()
+        if (o === "n") return nuevaW(foto(), a.n)
+        if (o === "c") {
+          if (foto() !== verW && !(await preguntar("¿Descartar la prueba?", `“${a.n}” vuelve a como estaba guardada.`, "Descartar"))) return
+          return volverW()
+        }
+        if (a.q) {
+          if (!(await preguntar(`“${a.n}” está bloqueada`, "Para pasarle los cambios hay que desbloquearla. Vale para los dos.", "Desbloquear y pasar"))) return
+          if (!(await ponQ(a, false))) return
+        }
+        pasaW()
+        avisar("Los cambios quedaron en " + a.n + ".")
+      }
+    }
+    b.hidden = edA !== "p"
+    if (WEB && $("gua")) $("gua").hidden = edA === "p"
+  }
+  // antes de irse a otra alternativa
+  async function saleW() {
+    if (edA !== "p" || foto() === verW) return true
+    const h = $("dal").open
+    if (h) $("dal").close()
+    const o = await elige("Tenés una prueba sin guardar", `Los cambios que probaste en “${act().n}” no se guardaron.`, [
+      ["n", "Guardar como nueva"],
+      ["d", "Descartar y seguir"],
+      ["c", "Volver a la prueba"],
+    ])
+    if (o === "n") nuevaW(foto(), act().n)
+    if (o === "d") volverW()
+    return o !== "c"
+  }
+  addEventListener("beforeunload", (e) => {
+    if ((edA === "p" || edA === "?") && foto() !== verW) e.preventDefault()
+  })
+  async function ponQ(a, v) {
+    try {
+      await WEB.nube.bloquea(a.id, v)
+      a.q = v
+      pintaAl()
+      return true
+    } catch (e) {
+      avisar("No se pudo cambiar el candado. Revisá la conexión.")
+      return false
+    }
+  }
+  async function trabaW(a, v) {
+    if (!a) return
+    if (v && a.id === AL.a) guardaAct(1)
+    // primero termina de guardarse lo pendiente
+    if (v) for (let i = 0; i < 40 && sucia(a); i++) subirW(), await new Promise((r) => setTimeout(r, 150))
+    if (v && sucia(a)) avisar("Todavía hay cambios sin guardar. Probá de nuevo en un momento.")
+    else if (await ponQ(a, v)) {
+      if (a.id === AL.a && v && edA === "e") miraW("")
+      avisar(v ? `${a.n}: bloqueada para los dos.` : `${a.n}: ya se puede editar.`)
+    }
+    if ($("dal").open) panelAl()
+  }
+  // el otro puso o sacó el candado
+  function candadoW(a, v, au) {
+    a.q = v
+    if (a.id === AL.a) {
+      if (v && edA === "e" && !sucia(a) && foto() === a.s) miraW("")
+      avisar(`“${a.n}” quedó ${v ? "bloqueada" : "desbloqueada"}.`)
+    }
+    pintaAl()
+    if ($("dal").open) panelAl()
+  }
+  // guardé justo cuando se bloqueaba: lo mío queda en una copia, no se pierde
+  function choqueW(a) {
+    const s = a.id === AL.a ? foto() : a.s,
+      ac = a.id === AL.a
+    Object.assign(a, { s: a.b, n: a.bn, q: true, env: null })
+    if (ac) nuevaW(s, a.n, `“${a.n}” se bloqueó. Tus cambios quedaron en `)
+    else {
+      AL.l.push({ id: idA(), n: nomW(a.n), t: Date.now(), nu: 1, v: 0, b: "", bn: "", au: WEB.yo.id, s })
+      pendW()
+      subirW()
+    }
+  }
+
   // ===== alternativas: cada una es un armado completo. Lo que se edita se guarda en la abierta
   let AL = { a: "", l: [], d: {} },
     base = null,
@@ -5042,6 +5241,10 @@
     tG = 0
     const a = act()
     if (!a) return
+    if (edA !== "e") {
+      if (foto() !== verW) tocoW()
+      return solo === 1 || subir()
+    }
     if (colaW) {
       absorbeW(a)
       return solo === 1 || subir()
@@ -5081,6 +5284,8 @@
   function pintaAl() {
     const a = act()
     $("alN").textContent = a ? a.n : "Alternativa 1"
+    $("alt").classList.toggle("lk", !!(a && a.q))
+    $("alt").title = a && a.q ? "Alternativa bloqueada" : "Alternativas"
   }
   function abreAlt(id) {
     const x = AL.l.find((q) => q.id === id)
@@ -5088,6 +5293,7 @@
     AL.a = id
     colaW = false
     poner(x.s)
+    miraW(x.nu ? "e" : "")
     atras = []
     adel = []
     sel = si = pa = xb = nodo = null
@@ -5111,20 +5317,22 @@
     d.innerHTML = `<div class="ti"><h2>Alternativas</h2><button id="aX" aria-label="Cerrar">×</button></div><div class="als">${AL.l
       .map((x) => {
         const o = x.id === AL.a
-        return `<div class="al${o ? " on" : ""}"><button data-al="${x.id}" aria-current="${o}"><b>${esc(x.n)}</b><span>${n0.format(o ? enMesa() : masa0(x.s))} m² asignados${x.t ? ", " + cuando(x.t) : ""}${WEB && x.au ? ", " + esc(WEB.nube.quien(x.au).nombre) : ""}</span></button>${!o && ed ? `<div class="fila"><button data-cmp="${x.id}">Comparar con ${esc(act().n)}</button></div>` : ""}${o && ed ? `<div class="fila">${WEB ? '<button id="aV">Versiones anteriores</button>' : ""}<button id="aD">Guardar como otra</button><button id="aR">Renombrar</button>${AL.l.length > 1 ? '<button id="aB">Borrar</button>' : ""}</div><div id="aF" hidden><label class="s" for="aI">Nombre</label><input id="aI" maxlength="60" value="${esc(x.n)}"><button id="aO" class="pri">Guardar nombre</button></div>` : ""}</div>`
+        return `<div class="al${o ? " on" : ""}"><button data-al="${x.id}" aria-current="${o}"><b>${esc(x.n)}</b><span>${n0.format(o ? enMesa() : masa0(x.s))} m² asignados${x.t ? ", " + cuando(x.t) : ""}${WEB && x.au ? ", " + esc(WEB.nube.quien(x.au).nombre) : ""}</span></button>${WEB && ed ? `<label class="lkA"><input type="checkbox" data-lk="${x.id}" ${x.q ? "checked" : ""}>Bloqueada<small>${x.q ? "No se puede editar" : ""}</small></label>` : ""}${!o && ed ? `<div class="fila"><button data-cmp="${x.id}">Comparar con ${esc(act().n)}</button></div>` : ""}${o && ed ? `<div class="fila">${WEB ? '<button id="aV">Versiones anteriores</button>' : ""}<button id="aD">Guardar como otra</button>${x.q ? "" : '<button id="aR">Renombrar</button>'}${AL.l.length > 1 && !x.q ? '<button id="aB">Borrar</button>' : ""}</div><div id="aF" hidden><label class="s" for="aI">Nombre</label><input id="aI" maxlength="60" value="${esc(x.n)}"><button id="aO" class="pri">Guardar nombre</button></div>` : ""}</div>`
       })
       .join(
         "",
-      )}</div>${ed ? '<button id="aN">Empezar una en blanco</button>' : ""}<p class="s">${WEB ? "Los cambios se guardan solos y los ven los dos." : nube === "ok" ? "Los cambios se guardan solos, en tu cuenta." : "Los cambios se guardan solos, en este navegador."}</p>`
+      )}</div>${ed ? '<button id="aN">Empezar una en blanco</button>' : ""}<p class="s">${WEB ? "Bloqueada: se mira, se mide y se exporta, pero no se edita. En las demás, al primer cambio elegís si lo guardás ahí, en una nueva o si solo es una prueba." : nube === "ok" ? "Los cambios se guardan solos, en tu cuenta." : "Los cambios se guardan solos, en este navegador."}</p>`
     const on = (i, f) => {
       if ($(i)) $(i).onclick = f
     }
     on("aX", () => d.close())
+    d.querySelectorAll("[data-lk]").forEach((b) => (b.onchange = () => trabaW(AL.l.find((x) => x.id === b.dataset.lk), b.checked)))
     d.querySelectorAll("[data-cmp]").forEach((b) => (b.onclick = () => (d.close(), compara(b.dataset.cmp))))
     d.querySelectorAll("[data-al]").forEach(
       (b) =>
-        (b.onclick = () => {
+        (b.onclick = async () => {
           if (b.dataset.al === AL.a) return d.close()
+          if (!(await saleW())) return
           guardaAct()
           abreAlt(b.dataset.al)
           d.close()
@@ -5137,6 +5345,7 @@
         n = { id: idA(), n: libre("Alternativa"), t: Date.now(), ...(WEB ? { nu: 1, v: 0, b: "", bn: "", au: WEB.yo.id } : {}), s: foto() }
       AL.l.push(n)
       AL.a = n.id
+      miraW("e")
       guardaAL()
       subir()
       pintaAl()
@@ -5174,7 +5383,8 @@
       subir()
       avisar("Alternativa borrada.")
     })
-    on("aN", () => {
+    on("aN", async () => {
+      if (!(await saleW())) return
       guardaAct()
       const n = {
         id: idA(),
