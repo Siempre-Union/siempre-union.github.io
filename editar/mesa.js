@@ -14096,7 +14096,8 @@
   $("bGu").onclick = () => (cv != null ? iniGC({}) : empezar({ ln: "gu" }))
   // ===== guías y regla en cortes y fachadas. Coordenadas del dibujo: u a lo largo del corte, h la altura
   const mC = (p) => [oc.x + (p[0] - W / 2) / oc.z, oc.y - (p[1] - A / 2) / oc.z],
-    visGC = () => (enC() && cx && CA.gui && !maqA() ? GL.filter((g) => g.c && (g.t || g.c === cv)) : []),
+    // también con los estilos de modelo: antes se ocultaban aunque la capa estuviera prendida
+    visGC = () => (enC() && cx && CA.gui ? GL.filter((g) => g.c && (g.t || g.c === cv)) : []),
     ptsGC = (g) =>
       g.t
         ? [
@@ -20557,10 +20558,385 @@
       }
     }
   }
+  // ===== planos de fondo: plantas y cortes de los DWG, para trazar encima. Solo líneas, sin textos, cotas ni rótulos
+  // dato "planos" = índice; cada plano va aparte (clave "plano:…") y se baja recién cuando se prende
+  const PLI = (() => {
+      try {
+        const o = JSON.parse((WEB && window.CAU_DATOS.planos) || "{}")
+        return o.p && o.c ? o : null
+      } catch (e) {
+        return null
+      }
+    })(),
+    PLM = [Math.cos(-0.1668158418453053), Math.sin(-0.1668158418453053), -172.63, -81.26],
+    plP = (x, y) => [x * PLM[0] - y * PLM[1] + PLM[2], -(x * PLM[1] + y * PLM[0]) + PLM[3]],
+    PLD = {}, // ya bajados: por grosor, zonas { b: caja, p: trazo }
+    plN = () => (UI.pc === "s" || typeof UI.pc === "number" ? UI.pc : "n"),
+    plK = () => (Array.isArray(UI.pk) ? UI.pk : []),
+    plI = () => (UI.pi > 0 ? UI.pi : 0.85)
+  function plAbre(s) {
+    const o = JSON.parse(s)
+    return o.l.map((t) => {
+      const v = b64(t),
+        M = new Map()
+      // por zonas de 30 m: se dibujan solo las que entran en la pantalla, cada una de una vez
+      for (let i = 0; i < v.length; ) {
+        const f = i + 1 + v[i] * 2
+        let g = null,
+          u = 0
+        for (let j = i + 1; j < f; j += 2, u++) {
+          const x = (v[j] + o.o[0]) / 100,
+            y = (v[j + 1] + o.o[1]) / 100
+          if (g) {
+            g.p.lineTo(x, y)
+            g.b = [Math.min(g.b[0], x), Math.min(g.b[1], y), Math.max(g.b[2], x), Math.max(g.b[3], y)]
+          }
+          if (!g || u % 60 === 0) {
+            const k = Math.floor(x / 30) + "," + Math.floor(y / 30)
+            g = M.get(k)
+            if (!g) M.set(k, (g = { b: [x, y, x, y], p: new Path2D() }))
+            g.p.moveTo(x, y)
+            g.b = [Math.min(g.b[0], x), Math.min(g.b[1], y), Math.max(g.b[2], x), Math.max(g.b[3], y)]
+          }
+        }
+        i = f
+      }
+      return [...M.values()]
+    })
+  }
+  const plRef = () => (esc3 ? dib3() : redib())
+  // devuelve el plano si ya está; si no, lo pide y redibuja al llegar
+  function plDa(k) {
+    const d = PLD[k]
+    if (d !== undefined) return Array.isArray(d) ? d : null
+    PLD[k] = 0
+    WEB.nube
+      .dato(k)
+      .then((s) => {
+        if (!s) throw 0
+        PLD[k] = plAbre(s)
+        plRef()
+      })
+      .catch(() => {
+        delete PLD[k]
+        avisar("No se pudo bajar el plano. Probá de nuevo.")
+        if (k.startsWith("plano:c:")) UI.pk = plK().filter((x) => x !== k)
+        else UI.pc = "n"
+        guardaUI()
+        plPan()
+      })
+    return null
+  }
+  const plC = document.createElement("canvas")
+  plC.id = "plC"
+  plC.setAttribute("aria-hidden", "true")
+  plC.style.cssText = "position:absolute;inset:0;width:100%;height:100%;pointer-events:none"
+  $("cs").before(plC)
+  let plV = false
+  function plLimpia() {
+    const r = Math.min(2, devicePixelRatio || 1),
+      w = Math.round(W * r),
+      h = Math.round(A * r)
+    if (plC.width !== w || plC.height !== h) {
+      plC.width = w
+      plC.height = h
+    } else if (plV) {
+      const x = plC.getContext("2d", { willReadFrequently: true })
+      x.setTransform(1, 0, 0, 1, 0, 0)
+      x.clearRect(0, 0, w, h)
+    }
+    plV = false
+    return r
+  }
+  // f lleva de metros del plano a píxeles de pantalla; es lineal, alcanza con tres puntos
+  function plDib(d, f, r, co) {
+    const x = plC.getContext("2d", { willReadFrequently: true }),
+      o = f(0, 0),
+      a = f(1, 0),
+      b = f(0, 1),
+      m = [a[0] - o[0], a[1] - o[1], b[0] - o[0], b[1] - o[1]],
+      D = m[0] * m[3] - m[1] * m[2],
+      z = Math.sqrt(Math.abs(D))
+    if (!z) return
+    // ventana visible, en metros del plano
+    const e = [
+        [0, 0],
+        [W, 0],
+        [W, A],
+        [0, A],
+      ].map(([p, q]) => [((p - o[0]) * m[3] - (q - o[1]) * m[2]) / D, ((q - o[1]) * m[0] - (p - o[0]) * m[1]) / D]),
+      c = [0, 1].flatMap((i) => [Math.min(...e.map((q) => q[i])), Math.max(...e.map((q) => q[i]))])
+    x.setTransform(m[0] * r, m[1] * r, m[2] * r, m[3] * r, o[0] * r, o[1] * r)
+    x.strokeStyle = co
+    x.lineJoin = "round"
+    const g = Math.max(0.55, Math.min(1, z / 8))
+    for (const [i, w, al] of [
+      [2, 0.6, 0.55],
+      [1, 0.9, 0.8],
+      [0, 1.9, 1],
+    ]) {
+      if (i === 2 && z < 2.2) continue
+      x.lineWidth = (w * g) / z
+      x.globalAlpha = al * plI()
+      for (const t of d[i]) if (t.b[2] >= c[0] && t.b[0] <= c[1] && t.b[3] >= c[2] && t.b[1] <= c[3]) x.stroke(t.p)
+    }
+    x.globalAlpha = 1
+    plV = true
+  }
+  const plCo = () => (osc() ? "#9ec1ff" : "#123f8c"),
+    plPl = () => PLI && PLI.p.find((p) => p.l === (plN() === "s" ? nl : plN()))
+  const pinPl = pinta
+  pinta = function () {
+    pinPl()
+    if (esc3) return enC() ? undefined : void plLimpia()
+    const r = plLimpia(),
+      p = plPl()
+    if (!p || esN || CA.sd || esA() !== "M") return
+    const d = plDa(p.k)
+    if (d) plDib(d, (x, y) => pX(...plP(x, y)), r, plCo())
+  }
+  // un corte dibujado se ve en cualquier corte de la mesa que le sea paralelo, en su lugar real
+  function plEn(c, P0) {
+    const a = plP(...c.o),
+      b = plP(c.o[0] + c.d[0], c.o[1] + c.d[1]),
+      q = aCU(P0, ...a),
+      s = (b[0] - a[0]) * P0.r[0] + (b[1] - a[1]) * P0.r[1]
+    return { ok: Math.abs(s) > 0.985, u: q[0], s: Math.sign(s), w: q[1] }
+  }
+  const capPl = capaC
+  capaC = function () {
+    capPl()
+    const r = plLimpia()
+    if (!enC() || vm !== "2" || !cx || !PLI || CA.sd) return
+    const x = plC.getContext("2d", { willReadFrequently: true })
+    x.save()
+    const x0 = pxC(0, 0)[0],
+      x1 = pxC(cx.L, 0)[0]
+    x.setTransform(r, 0, 0, r, 0, 0)
+    x.beginPath()
+    x.rect(Math.max(0, x0), 0, Math.max(0, Math.min(W, x1) - Math.max(0, x0)), A)
+    x.clip()
+    for (const c of PLI.c) {
+      if (!plK().includes(c.k)) continue
+      const e = plEn(c, cx)
+      if (!e.ok) continue
+      const d = plDa(c.k)
+      if (d) plDib(d, (u, h) => pxC(e.u + e.s * u, h), r, /^Proy/.test(c.g) ? (osc() ? "#ffb877" : "#b45309") : plCo())
+    }
+    x.restore()
+  }
+  // abre un corte que pase por el lugar del plano; si no hay, lo agrega
+  async function plVa(c) {
+    const a = plP(...c.o),
+      v = plP(c.o[0] + c.d[0], c.o[1] + c.d[1]),
+      d = [v[0] - a[0], v[1] - a[1]],
+      p = (u) => [a[0] + d[0] * u, a[1] + d[1] * u]
+    let k = CT.find((t) => {
+      const P0 = planoC(t),
+        e = plEn(c, P0),
+        u = [c.c[0], c.c[2]].map((q) => e.u + e.s * q)
+      return e.ok && Math.abs(e.w) < 1.5 && Math.min(...u) > -3 && Math.max(...u) < P0.L + 3
+    })
+    if (!k) {
+      marca()
+      k = { k: seq++, n: otraL(), a: p(c.c[0] - 12).map(r2), b: p(c.c[2] + 12).map(r2), s: 1 }
+      CT.push(k)
+      cambio()
+      avisar(`Se agregó el Corte ${k.n}, donde va el plano.`)
+    }
+    if (!plK().includes(c.k)) UI.pk = [...plK(), c.k]
+    guardaUI()
+    await abreC(k.k, "2")
+  }
+  const plInt = '<label class="tzi">Intensidad del plano<input type="range" class="plI" min="10" max="100" value="VV"></label>',
+    plFal = '<p class="plT">Falta cargar datos-planos.json. Se hace una sola vez y sirve para los dos.</p><button class="mas" data-plf="1">Cargar los planos</button><input type="file" class="plF" accept=".json" hidden>'
+  async function plCarga(f) {
+    try {
+      const j = JSON.parse(await f.text()).datos,
+        i = JSON.parse(j.planos),
+        l = [...i.p, ...i.c]
+      if (!l.length || l.some((x) => !j[x.k])) throw 0
+      let n = 0
+      for (const x of l) {
+        avisar(`Cargando planos: ${++n} de ${l.length}.`)
+        await WEB.nube.cargaDato(x.k, j[x.k])
+      }
+      await WEB.nube.cargaDato("planos", j.planos)
+      guardaAct()
+      setTimeout(() => location.reload(), 1200)
+    } catch (e) {
+      avisar("No se pudo cargar. Tiene que ser datos-planos.json.")
+    }
+  }
+  function plOye(b) {
+    const i = b.querySelector(".plI"),
+      f = b.querySelector(".plF"),
+      g = b.querySelector("[data-plf]")
+    if (i)
+      i.oninput = (e) => {
+        e.stopPropagation()
+        UI.pi = +i.value / 100
+        guardaUI()
+        plRef()
+      }
+    if (g)
+      g.onclick = (e) => {
+        e.stopPropagation()
+        f.click()
+      }
+    if (f) f.onchange = () => f.files[0] && plCarga(f.files[0])
+  }
+  // ---- panel Trazar: botón propio arriba, al lado de Capas. Planta: plano existente y otros niveles. Corte 2D: cortes de los CAD
+  const pisPl = pisos
+  pisos = function () {
+    if (pzA === "t") pzA = ""
+    pisPl()
+    const t = $("pisos").querySelector('[data-sub="t"]')
+    if (t) t.remove()
+    plPan()
+  }
+  const panPl = panelC
+  panelC = function () {
+    panPl()
+    plPan()
+  }
+  function plPan() {
+    const b = $("trz"),
+      co = cv != null && vm === "2",
+      pl = !esc3,
+      cu = co ? planoC(corC(cv)) : null,
+      on = PLI ? (co ? PLI.c.some((c) => plK().includes(c.k) && plEn(c, cu).ok) : pl && !!plPl()) : false
+    $("vT").classList.toggle("hay", on)
+    if (b.hidden) return
+    const in_ = plInt.replace("VV", Math.round(plI() * 100))
+    let h = '<div class="cab"><b>Trazar</b><button data-plx>Cerrar</button></div>'
+    if (!co && !pl) h += '<p class="plT">Los planos de fondo se ven en Planta y en Corte 2D.</p>'
+    else if (WEB && !PLI) h += `<b>Planos existentes</b>${modo === "ed" ? plFal : '<p class="plT">Todavía no están cargados.</p>'}`
+    if (pl) {
+      if (PLI)
+        h += `<label class="plQ">Plano existente<select class="plS"><option value="n">Ninguno</option><option value="s">El del nivel en que estoy</option>${PLI.p.map((q) => `<option value="${q.l}">${q.n}</option>`).join("")}</select></label>${plN() === "s" && !plPl() ? `<p class="plT">No hay plano de ${esc(nom(nl))}.</p>` : ""}${plN() === "n" ? "" : in_}`
+      const m = trE() ? "e" : UI.tz
+      h += `<b>Otros niveles de la propuesta</b><div class="seg">${[
+        ["n", "Ninguno"],
+        ["e", "Elegir"],
+        ["t", "Todos"],
+      ]
+        .map(([k, n]) => `<button data-tz="${k}" class="${m === k ? "on" : ""}" aria-pressed="${m === k}">${n}</button>`)
+        .join("")}</div>`
+      if (m === "e") {
+        h += '<div class="tzl">'
+        for (let l = N[1]; l >= N[0]; l--) h += `<button data-tl="${l}" ${l === nl ? "disabled" : ""} class="${UI.tz.includes(l) && l !== nl ? "on" : ""}" aria-pressed="${UI.tz.includes(l)}">${noc(l)}</button>`
+        h += "</div>"
+      }
+      if (UI.tz !== "n") h += `<label class="tzi">Intensidad de los niveles<input type="range" class="plN" min="5" max="100" value="${Math.round(UI.ti * 100)}"></label>`
+    }
+    if (co && PLI) {
+      let g = ""
+      h += (on ? in_ : "") + '<div class="plL">'
+      for (const c of PLI.c) {
+        const e = plEn(c, cu),
+          aq = e.ok && Math.abs(e.w) < 1.5
+        if (c.g !== g) h += `<b>${(g = c.g)}</b>`
+        h += `<div><label title="${esc(c.t)}"><input type="checkbox" data-plk="${c.k}" ${plK().includes(c.k) && e.ok ? "checked" : ""} ${e.ok ? "" : "disabled"}><span>${esc(c.n)}<small>${aq ? "En este corte" : e.ok ? `A ${n0.format(Math.abs(e.w))} m ${e.w > 0 ? "hacia adelante" : "hacia atrás"}` : "No es paralelo a este corte"}</small></span></label>${modo === "ed" && !aq ? `<button data-plv="${c.k}" title="Abrir un corte en el lugar de este plano">Ir</button>` : ""}</div>`
+      }
+      h += "</div>"
+    }
+    const y = (b.querySelector(".plL") || {}).scrollTop
+    b.innerHTML = h
+    if (y) b.querySelector(".plL") && (b.querySelector(".plL").scrollTop = y)
+    const ve = () => {
+      guardaUI()
+      plPan()
+      plRef()
+    }
+    b.querySelector("[data-plx]").onclick = () => $("vT").click()
+    const s = b.querySelector(".plS"),
+      n = b.querySelector(".plN")
+    if (s) {
+      s.value = String(plN())
+      s.onchange = () => {
+        UI.pc = s.value === "n" || s.value === "s" ? s.value : +s.value
+        ve()
+      }
+    }
+    if (n)
+      n.oninput = () => {
+        UI.ti = +n.value / 100
+        guardaUI()
+        redib()
+      }
+    b.querySelectorAll("[data-tz]").forEach(
+      (x) =>
+        (x.onclick = () => {
+          const k = x.dataset.tz,
+            ab = [nl - 1, nl + 1].find((l) => l >= N[0] && l <= N[1])
+          UI.tz = k === "e" ? (trE() ? UI.tz : ab == null ? [] : [ab]) : k
+          ve()
+        }),
+    )
+    b.querySelectorAll("[data-tl]").forEach(
+      (x) =>
+        (x.onclick = () => {
+          const l = +x.dataset.tl
+          UI.tz = UI.tz.includes(l) ? UI.tz.filter((v) => v !== l) : [...UI.tz, l]
+          ve()
+        }),
+    )
+    b.querySelectorAll("[data-plk]").forEach(
+      (x) =>
+        (x.onchange = () => {
+          UI.pk = x.checked ? [...plK(), x.dataset.plk] : plK().filter((k) => k !== x.dataset.plk)
+          ve()
+        }),
+    )
+    b.querySelectorAll("[data-plv]").forEach((x) => (x.onclick = () => plVa(PLI.c.find((c) => c.k === x.dataset.plv))))
+    plOye(b)
+  }
+  $("vT").onclick = () => {
+    const o = $("trz").hidden
+    $("trz").hidden = !o
+    $("vT").ariaExpanded = o
+    // la primera vez se prende solo: el plano del nivel en que se está
+    if (o && PLI && UI.pc === undefined) {
+      UI.pc = "s"
+      guardaUI()
+      plRef()
+    }
+    // no conviven abiertos, salvo que Capas esté fijo
+    if (o && !UI.cf && !$("capas").hidden) $("vX").click()
+    plPan()
+  }
+  // los paneles de la izquierda arrancan debajo de la barra, también cuando pasa a dos renglones
+  new ResizeObserver(() => {
+    $("izq").style.top = $("bv").offsetTop + $("bv").offsetHeight + 8 + "px"
+  }).observe($("bv"))
+  $("vX").addEventListener("click", () => {
+    if (!$("capas").hidden && !UI.cf && !$("trz").hidden) $("vT").click()
+  })
+  // las guías de la planta se ven en el corte como una vertical, donde lo cruzan. Se mueven desde la planta
+  const capGP = capaC
+  capaC = function () {
+    capGP()
+    if (!enC() || vm !== "2" || !cx || !CA.gui || CA.sd) return
+    let h = ""
+    for (const g of GL) {
+      if (g.c) continue
+      const a = aCU(cx, ...g.a),
+        b = aCU(cx, ...g.b),
+        d = b[1] - a[1]
+      // casi paralela al corte: no lo cruza en un lugar útil
+      if (Math.abs(d) < 0.05 * Math.hypot(b[0] - a[0], d)) continue
+      const u = a[0] + ((b[0] - a[0]) * -a[1]) / d
+      if (u < 0 || u > cx.L) continue
+      const x = pxC(u, 0)[0].toFixed(1)
+      h += `<path d="M${x} 0V${A}" stroke="#0b7fc2" stroke-width="1.3" stroke-dasharray="2 5" fill="none"><title>Guía de la planta</title></path>`
+    }
+    if (h) $("cs").insertAdjacentHTML("beforeend", `<g class="guP">${h}</g>`)
+  }
   // ===== vista de cada uno: capas, nivel, encuadre y cámara. Se guarda por alternativa y por usuario
   // (dato "vista:<alternativa>:<usuario>"), fuera de la alternativa: no la modifica ni cuenta como cambio
   const VSU = WEB ? WEB.yo.id : "yo",
-    VSK = ["tx", "tz", "ti", "dm", "n3", "mq", "mqp", "es"],
+    VSK = ["tx", "tz", "ti", "pc", "pk", "pi", "dm", "n3", "mq", "mqp", "es"],
     VSC = (id) => `vista:${id}:${VSU}`,
     VSM = {}
   let vsI = null, // alternativa que se está mirando

@@ -18,7 +18,7 @@ const V_MESA = new URLSearchParams(document.currentScript.src.split("?")[1] || "
     if (!yo) return location.replace("./?a=" + encodeURIComponent("mesa.html" + location.search))
     const [d, filas, diagramas] = await Promise.all([CAU.datos(), CAU.alternativas(), CAU.diagTodo()])
     if (!d.programa || !d.base || !d.existente) return cartel("Faltan los datos de la mesa. Se cargan una sola vez desde los entregables.", ["Ir a cargarlos", "./"])
-    window.CAU_DATOS = { programa: JSON.parse(d.programa), base: JSON.parse(d.base), existente: JSON.parse(d.existente), secuencia: d.secuencia || "", plazas: d.plazas || "{}", diagramas, ambientes: d.ambientes || "", estructura: d.estructura || "", vistas: Object.fromEntries(Object.entries(d).filter(([k]) => k.startsWith("vista:"))) }
+    window.CAU_DATOS = { programa: JSON.parse(d.programa), base: JSON.parse(d.base), existente: JSON.parse(d.existente), secuencia: d.secuencia || "", plazas: d.plazas || "{}", diagramas, ambientes: d.ambientes || "", estructura: d.estructura || "", planos: d.planos || "", vistas: Object.fromEntries(Object.entries(d).filter(([k]) => k.startsWith("vista:"))) }
     window.CAU_WEB = { nube: CAU, yo, filas }
     const s = document.createElement("script")
     s.src = "mesa.js" + (V_MESA ? "?v=" + V_MESA : "")
