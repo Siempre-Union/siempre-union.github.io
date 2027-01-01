@@ -3435,7 +3435,7 @@
       const s = p.k === sel || ms.has(p.k)
       masa(
         p,
-        alt(l) + dzP(p) + (p.e === CANCHA && !l ? 0.9 : cA() ? 0 : zEx),
+        alt(l) + dzP(p) + (subC(p) || (cA() ? 0 : zEx)),
         p.e === CANCHA ? K3("#c9cbd6", "#8f95a6") : col3(p.e),
         s ? 0.86 : (on ? 0.62 : 0.4) * (hi ? (enHi(p) ? 1.4 : 0.22) : 1),
         { p: p.k },
@@ -4201,7 +4201,7 @@
         "ub",
         "Nivel y posición",
         nom(lp(p)) + (dzP(p) ? " " + sg(dzP(p)) : "") + (p.lk ? ", bloqueada" : ""),
-        `<select id="fl" aria-label="Nivel">${niveles(lp(p))}</select>${posH()}${p.e === CANCHA ? "" : alturaH(p)}${notaCruces(p, "x")}${p.e === CANCHA ? "" : nivC("fC")}<button id="fK" class="${p.lk ? "on" : ""}" aria-pressed="${!!p.lk}">${CAN(p.lk)}${p.lk ? "Bloqueada: tocá para soltar" : "Bloquear en su lugar"}</button>`,
+        `<select id="fl" aria-label="Nivel">${niveles(lp(p))}</select>${posH()}${alturaH(p)}${notaCruces(p, "x")}${p.e === CANCHA ? "" : nivC("fC")}<button id="fK" class="${p.lk ? "on" : ""}" aria-pressed="${!!p.lk}">${CAN(p.lk)}${p.lk ? "Bloqueada: tocá para soltar" : "Bloquear en su lugar"}</button>`,
       ) +
       giroH() +
       acc(
@@ -9715,9 +9715,11 @@
   let gC = null,
     gD = null,
     pegC = null
-  const dzP = (q) => q.dz || 0,
+  // la cancha sin altura propia se dibuja 0,90 m arriba, para que no la tape el césped existente. Con altura puesta, aunque sea cero, vale la que se puso
+  const subC = (q) => (q.e === CANCHA && q.dz == null && !lp(q) ? 0.9 : 0),
+    dzP = (q) => q.dz || 0,
     sg = (v) => (v > 0 ? "+" : v < 0 ? "−" : "±") + n2(Math.abs(v)),
-    altE = (e) => (e.T === "p" ? alt(lp(e.q)) : alt(e.q.a)) + dzP(e.q)
+    altE = (e) => (e.T === "p" ? alt(lp(e.q)) : alt(e.q.a)) + dzP(e.q) + subC(e.q)
   // alturas de lo existente debajo de una pieza
   const vexC = {},
     vEx = (b) => {
@@ -9777,14 +9779,14 @@
   const alturaH = (p) => {
     const z = cota(lp(p)) + dzP(p),
       x = exBajo(p)
-    return `<div class="num"><label for="fZz">Más o menos sobre el nivel (m)<input id="fZz" inputmode="text" value="${dzP(p) ? (dzP(p) > 0 ? "+" : "-") + n2(Math.abs(dzP(p))) : "0"}"></label></div><p class="s" id="fZt">Va de ${sg(r2(z + perfil(p).mn))} a ${sg(r2(z + perfil(p).b))}.</p>${x.length ? `<label class="s" for="fEx">Igualar la altura con lo existente</label><select id="fEx"><option value="">Elegir</option>${x.map((e) => `<option value="${e.b}">${BI[e.b]}: ${sg(r2(e.z0))} a ${sg(r2(e.z1))}</option>`).join("")}</select>` : ""}`
+    return `<div class="num"><label for="fZz">Más o menos sobre el nivel (m)<input id="fZz" inputmode="text" value="${dzP(p) ? (dzP(p) > 0 ? "+" : "-") + n2(Math.abs(dzP(p))) : "0"}"></label></div><p class="s" id="fZt">Va de ${sg(r2(z + perfil(p).mn))} a ${sg(r2(z + perfil(p).b))}.</p>${subC(p) ? `<p class="s">Todavía no le pusiste altura: en 3D se dibuja a ${sg(cota(0) + 0.9)} para que no la tape el césped existente.</p>` : ""}${x.length ? `<label class="s" for="fEx">Igualar la altura con lo existente</label><select id="fEx"><option value="">Elegir</option>${x.map((e) => `<option value="${e.b}">${BI[e.b]}: ${sg(r2(e.z0))} a ${sg(r2(e.z1))}</option>`).join("")}</select>` : ""}`
   }
   const ponDz = (q, t) => {
     const v = num(t.replace("−", "-").replace("+", ""))
     if (!isFinite(v)) return cambio()
     marca()
     const d = r2(Math.max(-60, Math.min(60, v)))
-    if (d) q.dz = d
+    if (d || q.e === CANCHA) q.dz = d
     else delete q.dz
     cambio()
   }
@@ -10023,7 +10025,7 @@
     }
     if (!esc3 || modo !== "ed" || !T || !esce) return
     const l = lisE()
-    if (!l.length || l.some((e) => fijoE(e) || esCa(e) || e.T === "u" || e.T === "q")) return
+    if (!l.length || l.some((e) => fijoE(e) || (esCa(e) && l.length > 1) || e.T === "u" || e.T === "q")) return
     const u = l.length === 1 && !ms.size,
       e = l[0],
       P0 = pivE(),
@@ -10053,15 +10055,17 @@
       m.quaternion.setFromUnitVectors(Y1, w)
       m.position.copy(w.multiplyScalar(t))
     }
-    for (const k of "xyz") {
+    // la cancha se sube y se baja; en planta se mueve desde la planta
+    const sC = esCa(l[0])
+    for (const k of sC ? "z" : "xyz") {
       const d = D[k]
       ad(new T.CylinderGeometry(0.016, 0.016, 1, 8), EJ[k], 0, (m) => pos(m, d, 0.5))
       ad(new T.ConeGeometry(0.062, 0.19, 14), EJ[k], 0, (m) => pos(m, d, 1.08))
       ad(new T.CylinderGeometry(0.1, 0.1, 0.42, 8), EJ[k], "m" + k, (m) => pos(m, d, 1.02), 0)
     }
-    ad(new T.TorusGeometry(0.8, 0.013, 6, 72), EJ.r, 0, (m) => (m.rotation.x = PI / 2))
-    ad(new T.TorusGeometry(0.8, 0.075, 6, 40), EJ.r, "r", (m) => (m.rotation.x = PI / 2), 0)
-    if (u && e.T === "p") {
+    if (!sC) ad(new T.TorusGeometry(0.8, 0.013, 6, 72), EJ.r, 0, (m) => (m.rotation.x = PI / 2))
+    if (!sC) ad(new T.TorusGeometry(0.8, 0.075, 6, 40), EJ.r, "r", (m) => (m.rotation.x = PI / 2), 0)
+    if (u && e.T === "p" && !sC) {
       const p = e.q,
         o = []
       if (p.f === "s") {
@@ -10080,11 +10084,12 @@
     }
     ad(new T.SphereGeometry(0.075, 16, 12), "#141418")
     ad(new T.SphereGeometry(0.052, 16, 12), "#ffffff")
-    ad(new T.SphereGeometry(0.15, 10, 8), "#ffffff", "mp", null, 0)
+    if (!sC) ad(new T.SphereGeometry(0.15, 10, 8), "#ffffff", "mp", null, 0)
     esce.add(gz)
     if (!gzA) {
       gzA = 1
-      avisar("Flechas: mover. Aro: girar. Cubos: tamaño.")
+      if (sC) gzA = 0
+      else avisar("Flechas: mover. Aro: girar. Cubos: tamaño.")
     }
   }
   const escGz = () => {
@@ -10185,13 +10190,13 @@
       l.forEach((q, i) => repon(q.q, g.s[i]))
       if (k === "mz") {
         const b = l[0],
-          z0 = (b.T === "p" ? cota(lp(b.q)) : cota(b.q.a)) + dzP(b.q)
+          z0 = (b.T === "p" ? cota(lp(b.q)) : cota(b.q.a)) + dzP(b.q) + subC(b.q)
         let z = Math.round((z0 + d) * 20) / 20
         for (const c of [...Array.from({ length: N[1] - N[0] + 1 }, (_, i) => cota(N[0] + i)), ...g.c]) if (Math.abs(z0 + d - c) < 0.22) z = c
         d = z - z0
         l.forEach((q) => {
-          const v = r2(dzP(q.q) + d)
-          if (v) q.q.dz = v
+          const v = r2(dzP(q.q) + subC(q.q) + d)
+          if (v || esCa(q)) q.q.dz = v
           else delete q.q.dz
         })
         tx = `Base a ${sg(r2(z))}`
@@ -10741,7 +10746,7 @@
       const p = e.q,
         q = cir3(p),
         f = perfil(p, q),
-        z = cota(lp(p)) + dzP(p),
+        z = cota(lp(p)) + dzP(p) + subC(p),
         u = q.map((m) => aCU(P0, ...m)[0])
       return [Math.min(...u), Math.max(...u), z + f.mn, z + f.b, z]
     }
@@ -10905,8 +10910,8 @@
     l.forEach((q, i) => {
       repon(q.q, g.s[i])
       mueveE(q, cx.r[0] * x, cx.r[1] * x)
-      const v = r4(dzP(q.q) + y)
-      if (v) q.q.dz = v
+      const v = r4(dzP(q.q) + subC(q.q) + y)
+      if (v || esCa(q)) q.q.dz = v
       else delete q.q.dz
     })
     if (g.gp) gpv = [g.gp[0] + cx.r[0] * x, g.gp[1] + cx.r[1] * x]
@@ -10921,7 +10926,7 @@
       for (let l = N[0]; l <= N[1]; l++)
         if (Math.abs(cota(l) - z) < 0.006) {
           p.l = l
-          delete p.dz
+          p.e === CANCHA ? (p.dz = 0) : delete p.dz
           nl = l
           avisar("Quedó en " + nom(l) + ".")
           break
