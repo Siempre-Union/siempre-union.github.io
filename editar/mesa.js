@@ -3220,7 +3220,7 @@
       return avisar("Este navegador no pudo abrir la vista 3D.")
     }
     esc3 = true
-    $("tresd").hidden = $("sep").hidden = false
+    $("tresd").hidden = $("nvG").hidden = false
     $("svg").style.visibility = "hidden"
     $("pisos").style.display = ""
     $("osm").style.display = "none"
@@ -3233,7 +3233,7 @@
   }
   function dos() {
     esc3 = false
-    $("tresd").hidden = $("sep").hidden = true
+    $("tresd").hidden = $("nvG").hidden = true
     $("svg").style.visibility = ""
     marcaD()
     pinta()
@@ -3274,7 +3274,13 @@
   }
   $("d2").onclick = dos
   $("d3").onclick = treD
-  $("rs").oninput = () => arma3()
+  // el botón dice si se ve un solo nivel o están separados
+  function pinN3() {
+    const t = (solo3 ? nom(nl) : "Niveles") + (+$("rs").value ? ", separados" : ""),
+      b = $("gN").querySelector("b")
+    if (b.textContent !== t) b.textContent = t
+  }
+  $("rs").oninput = () => (pinN3(), arma3())
   function tam3() {
     if (!R3) return
     R3.setSize(W, A)
@@ -13094,7 +13100,7 @@
     $("esc").addEventListener("keydown", (e) => {
       const g = e.target.closest(".gm")
       if (!g) return
-      if (e.key !== "Escape" && e.target.closest("#esP")) return
+      if (e.key !== "Escape" && e.target.closest("#esP,#nvP")) return
       if (e.key === "Escape") {
         cie()
         g.querySelector(".gb").focus()
@@ -14687,6 +14693,7 @@
       $("n3")._h = h
     }
     $("n3").value = solo3 ? String(nl) : "t"
+    pinN3()
   }
   $("n3").onchange = (e) => {
     solo3 = e.target.value !== "t"
@@ -19682,37 +19689,38 @@
       return (altB[b] = s)
     },
     enEs = (s, y) => s.has(Math.round(y * 100)),
+    // contorno de un tramo, pegado a la grada: el borde de cada fila que no toca otra fila, y el salto entre una y la siguiente
     conE9 = (a) => {
       if (conG[a.i]) return conG[a.i]
       const c = Math.cos(rad(a.g)),
         n = Math.sin(rad(a.g)),
         w = (q) => [a.x + q[0] * c - q[1] * n, a.y + q[0] * n + q[1] * c],
-        m = a.q.reduce((t, q) => [t[0] + q[0] / a.q.length, t[1] + q[1] / a.q.length], [0, 0]),
-        al = (q) => {
-          const v = pt2(q, m),
-            L = lar(v) || 1,
-            r = [q[0] + (v[0] / L) * 0.04, q[1] + (v[1] / L) * 0.04]
-          let b = null,
-            d = 1e9
-          for (const x of a.e) {
-            if (dentro(r, x[0])) return x[2]
-            for (const p of x[0]) {
-              const k = Math.hypot(p[0] - q[0], p[1] - q[1])
-              if (k < d) (d = k), (b = x)
-            }
-          }
-          return b[2]
-        },
-        // pasa por las narices: atrás sube un escalón, para que ninguno tape la línea
-        hs = a.e.map((x) => x[2]),
-        h0 = Math.min(...hs),
-        h1 = Math.max(...hs),
-        hp = a.e.length > 1 ? (h1 - h0) / (new Set(hs.map((h) => h.toFixed(2))).size - 1 || 1) : 0,
-        v = a.q.map((q) => {
-          const h = al(q)
-          return [...w(q), h + (h1 > h0 ? (hp * (h - h0)) / (h1 - h0) : 0) + 0.03]
-        })
-      return (conG[a.i] = v.flatMap((p, i) => { const k = v[(i + 1) % v.length]; return [p[0], p[2], p[1], k[0], k[2], k[1]] }))
+        o = [],
+        V = [],
+        cj = a.e.map(([r]) => [Math.min(...r.map((q) => q[0])) - 0.1, Math.min(...r.map((q) => q[1])) - 0.1, Math.max(...r.map((q) => q[0])) + 0.1, Math.max(...r.map((q) => q[1])) + 0.1]),
+        pon = (q, z) => {
+          const v = V.find((x) => Math.abs(x[0][0] - q[0]) < 0.03 && Math.abs(x[0][1] - q[1]) < 0.03)
+          v ? v[1].push(z) : V.push([q, [z]])
+        }
+      a.e.forEach(([r, , z], i) =>
+        r.forEach((p, j) => {
+          const q = r[(j + 1) % r.length],
+            m = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]
+          if (a.e.some(([s], k) => k !== i && m[0] > cj[k][0] && m[0] < cj[k][2] && m[1] > cj[k][1] && m[1] < cj[k][3] && (dentro(m, s) || disP(m, s) < 0.03))) return
+          const A = w(p),
+            B = w(q)
+          o.push(A[0], z, A[1], B[0], z, B[1])
+          pon(p, z)
+          pon(q, z)
+        }),
+      )
+      for (const [q, z] of V) {
+        const b = Math.min(...z),
+          t = Math.max(...z),
+          A = w(q)
+        if (t - b > 0.02) o.push(A[0], b, A[1], A[0], t, A[1])
+      }
+      return (conG[a.i] = o)
     }
   // bordes de un bloque existente sin sus escalones
   function bordeL(b, l, e) {
