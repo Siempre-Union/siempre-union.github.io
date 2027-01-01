@@ -18751,6 +18751,206 @@
       }
     }, true)
   }
+  // ===== vista de cada uno: capas, nivel, encuadre y cámara. Se guarda por alternativa y por usuario
+  // (dato "vista:<alternativa>:<usuario>"), fuera de la alternativa: no la modifica ni cuenta como cambio
+  const VSU = WEB ? WEB.yo.id : "yo",
+    VSK = ["tx", "tz", "ti", "dm", "n3", "mq", "mqp"],
+    VSC = (id) => `vista:${id}:${VSU}`,
+    VSM = {}
+  let vsI = null, // alternativa que se está mirando
+    vsU = "", // lo último guardado
+    vsS = new Map(), // lo que falta subir
+    vsR = 0,
+    vsE = null, // lo que tenía puesto antes de abrir una escena
+    vsP = 0 // mientras se acomoda una vista no se guarda
+  const copV = (o) => JSON.parse(JSON.stringify(o)),
+    igVs = (a, b) => JSON.stringify(a) === JSON.stringify(b),
+    temV = () => copV({ exi: CA.exi, mq: UI.mq ?? null, mqp: UI.mqp ?? null, C3, SO })
+  function leeVis(id) {
+    if (VSM[id] !== undefined) return VSM[id]
+    const l = [(WEB && window.CAU_DATOS.vistas && window.CAU_DATOS.vistas[VSC(id)]) || null]
+    try {
+      l.push(localStorage.getItem(VSC(id)))
+    } catch (e) {}
+    const q = l
+      .map((x) => {
+        try {
+          return x && JSON.parse(x)
+        } catch (e) {
+          return null
+        }
+      })
+      .filter(Boolean)
+      .sort((a, b) => b.t - a.t)[0]
+    return (VSM[id] = q || null)
+  }
+  function fotoV() {
+    const t = vsE ? mezE(temV()) : temV(),
+      c = mun(W / 2, A / 2),
+      u = {}
+    for (const k of VSK) if (UI[k] !== undefined) u[k] = UI[k]
+    u.mq = t.mq
+    u.mqp = t.mqp
+    return {
+      ca: { ...CA, exi: t.exi },
+      ui: u,
+      n: nl,
+      q: esN,
+      s: solo3 ? 1 : 0,
+      g: +rv.toFixed(3),
+      e: [+c[0].toFixed(2), +c[1].toFixed(2), +V.z.toPrecision(5), Math.round(Math.min(W, A))],
+      m: cv != null ? ["c", cv, vm] : esc3 ? ["3", t3] : ["p"],
+      o: Object.fromEntries(Object.entries(ob).map(([k, v]) => [k, typeof v === "number" ? +v.toFixed(3) : v])),
+      p: pe ? Object.fromEntries(Object.entries(pe).map(([k, v]) => [k, typeof v === "number" ? +v.toFixed(3) : v])) : null,
+      c3: t.C3,
+      so: t.SO,
+    }
+  }
+  // de lo que puso la escena se vuelve a lo propio, salvo lo que se cambió a mano con la escena abierta
+  const mezE = (a) => {
+    const r = {}
+    for (const k in a) r[k] = igVs(a[k], vsE.e[k]) ? vsE.u[k] : a[k]
+    return r
+  }
+  function saleE() {
+    if (!vsE || lmO) return
+    const r = mezE(temV())
+    vsE = null
+    CA.exi = r.exi
+    for (const k of ["mq", "mqp"]) r[k] == null ? delete UI[k] : (UI[k] = r[k])
+    Object.assign(C3, r.C3)
+    Object.assign(SO, r.SO)
+    guaC()
+    if (!$("capas").hidden) capas()
+  }
+  async function subeVis() {
+    clearTimeout(vsR)
+    for (const [id, s] of [...vsS]) {
+      if (!WEB) vsS.delete(id)
+      else
+        try {
+          await WEB.nube.cargaDato(VSC(id), s)
+          if (vsS.get(id) === s) vsS.delete(id)
+        } catch (e) {
+          vsR = setTimeout(subeVis, 30000)
+          return
+        }
+    }
+  }
+  function guaVis() {
+    if (vsI == null || vsP || cm || lmO || !$("esc").clientWidth) return
+    if (vsI !== AL.a) {
+      vsI = AL.a
+      vsU = ""
+    }
+    const f = fotoV(),
+      s = JSON.stringify(f)
+    if (s === vsU) return
+    vsU = s
+    const o = (VSM[vsI] = { ...f, t: Date.now() }),
+      x = JSON.stringify(o)
+    try {
+      localStorage.setItem(VSC(vsI), x)
+    } catch (e) {}
+    vsS.set(vsI, x)
+    clearTimeout(vsR)
+    vsR = setTimeout(subeVis, 3000)
+  }
+  async function ponVis(id) {
+    vsI = id
+    vsE = null
+    const o = leeVis(id)
+    if (!o) return
+    vsP++
+    try {
+      cancelAnimationFrame(vuelo)
+      cancelAnimationFrame(vueR)
+      for (const k in CA) if (typeof o.ca[k] === "boolean") CA[k] = o.ca[k]
+      if (CA.sd && !hayD()) CA.sd = false
+      for (const k of VSK) o.ui[k] == null ? k !== "tx" && k !== "tz" && k !== "ti" && delete UI[k] : (UI[k] = o.ui[k])
+      Object.assign(C3, o.c3)
+      Object.assign(SO, o.so)
+      guaC()
+      nl = Math.max(N[0], Math.min(N[1], o.n))
+      esN = Q.some((q) => q.k === o.q) ? o.q : 0
+      if (modo === "ed") pest = esN ? "Q" : pest === "Q" ? "T" : pest
+      solo3 = !!o.s
+      if (o.g !== rv) {
+        ponRv(o.g)
+        UI.rv = o.g
+        guardaUI()
+      }
+      // en otra pantalla se conserva lo que entra, no la escala
+      const k = Math.min(W, A) / o.e[3],
+        z = o.e[2] * (Math.abs(k - 1) < 0.15 ? 1 : k),
+        q = gV(o.e[0], o.e[1])
+      V = { x: -q[0] * z, y: -q[1] * z, z }
+      Object.assign(ob, o.o)
+      if (o.p) pe = { ...o.p }
+      lbK = ""
+      if (!$("capas").hidden) capas()
+      const m = o.m
+      if (m[0] === "c" && corC(m[1])) {
+        await abreC(m[1], m[2])
+        Object.assign(ob, o.o)
+        dib3()
+      } else if (m[0] === "3") await abre3(m[1])
+      else if (esc3) dos()
+      pisos()
+      ficha()
+      auxiliar()
+      pinta()
+      if (esc3) arma3()
+    } finally {
+      vsP--
+      vsU = JSON.stringify(fotoV())
+    }
+  }
+  const abreAltV = abreAlt
+  abreAlt = function (id) {
+    if (vsI != null) {
+      guaVis()
+      saleE()
+    }
+    abreAltV(id)
+    if (vsI != null) ponVis(id)
+  }
+  // una escena se ve como se guardó y no cambia la vista propia
+  const abreEV = abreE
+  abreE = async function (k) {
+    if (lmO) return abreEV(k)
+    const u = vsE ? mezE(temV()) : temV()
+    vsP++
+    try {
+      vsE = null
+      await abreEV(k)
+      vsE = { u, e: temV() }
+    } finally {
+      vsP--
+    }
+  }
+  const abre3V = abre3
+  abre3 = function (t) {
+    if (!vsP) saleE()
+    return abre3V(t)
+  }
+  const abreCV = abreC
+  abreC = function (k, m) {
+    if (!vsP) saleE()
+    return abreCV(k, m)
+  }
+  const dosV = dos
+  dos = function () {
+    if (!vsP) saleE()
+    dosV()
+  }
+  const iniVis = () => {
+    ponVis(AL.a)
+    vsI = AL.a
+    setInterval(guaVis, 1000)
+    document.addEventListener("visibilitychange", () => document.hidden && (guaVis(), subeVis()))
+    addEventListener("pagehide", guaVis)
+  }
 
   function medir() {
     const b = $("esc").getBoundingClientRect()
@@ -18787,4 +18987,5 @@
   })
   obs.observe($("esc"))
   if (UI.cf && innerWidth > 820) $("vX").click()
+  iniVis()
 }
