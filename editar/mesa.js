@@ -20575,8 +20575,8 @@
     plK = () => (Array.isArray(UI.pk) ? UI.pk : []),
     plI = () => (UI.pi > 0 ? UI.pi : 0.85)
   function plAbre(s) {
-    const o = JSON.parse(s)
-    return o.l.map((t) => {
+    const o = JSON.parse(s),
+      R = o.l.map((t) => {
       const v = b64(t),
         M = new Map()
       // por zonas de 30 m: se dibujan solo las que entran en la pantalla, cada una de una vez
@@ -20603,6 +20603,15 @@
       }
       return [...M.values()]
     })
+    // columnas y demás macizos: llenos
+    if (o.m && o.m.length) {
+      R.m = new Path2D()
+      for (const q of o.m) {
+        for (let i = 0; i < q.length; i += 2) i ? R.m.lineTo(q[i] / 100, q[i + 1] / 100) : R.m.moveTo(q[0] / 100, q[1] / 100)
+        R.m.closePath()
+      }
+    }
+    return R
   }
   const plRef = () => (esc3 ? dib3() : redib())
   // devuelve el plano si ya está; si no, lo pide y redibuja al llegar
@@ -20680,14 +20689,52 @@
       x.globalAlpha = al * plI()
       for (const t of d[i]) if (t.b[2] >= c[0] && t.b[0] <= c[1] && t.b[3] >= c[2] && t.b[1] <= c[3]) x.stroke(t.p)
     }
+    if (d.m) {
+      x.globalAlpha = plI()
+      x.fillStyle = co
+      x.fill(d.m)
+    }
     x.globalAlpha = 1
     plV = true
   }
+  // como la referencia de trazado de Archicad: con un plano prendido, el modelo se ve, se difumina o se apaga.
+  // mp: la propuesta; me: lo existente traído de los CAD. Solo cambia la vista
+  const plMo = (k) => (["d", "n"].includes(UI[k]) ? UI[k] : "v"),
+    plMi = () => (UI.mi > 0 ? UI.mi : 0.2),
+    plF = (k) => (plMo(k) === "n" ? 0 : plMo(k) === "d" ? plMi() : 1)
+  let plS = [1, 1] // lo que se aplica ahora: propuesta, existente
   const plCo = () => (osc() ? "#9ec1ff" : "#123f8c"),
     plPl = () => PLI && PLI.p.find((p) => p.l === (plN() === "s" ? nl : plN()))
+  const rotPl = rotulos,
+    penPl = pendientes,
+    plVe = (l) => (plS[0] === 1 && plS[1] === 1 ? l : l.filter((p) => plS[p.am ? 1 : 0] === 1 || p.k === sel))
+  rotulos = (l, z) => rotPl(plVe(l), z)
+  pendientes = (l, z) => penPl(plVe(l), z)
   const pinPl = pinta
   pinta = function () {
+    const hay = !esc3 && !!plPl() && !esN && !CA.sd && esA() === "M",
+      n = hay ? [plF("mp"), plF("me")] : [1, 1],
+      cam_ = n[0] !== 1 || n[1] !== 1 || plS[0] !== 1 || plS[1] !== 1
+    plS = n
     pinPl()
+    if (cam_ && !esc3) {
+      for (const [k, e] of nod) {
+        const p = pz(k),
+          f = !p || k === sel || ms.has(k) ? 1 : n[p.am ? 1 : 0]
+        e.style.opacity = f === 1 ? "" : f
+        if (!f) e.style.display = "none"
+      }
+      for (const [i, f] of [
+        ["sy", n[0]],
+        ["exi", n[1]],
+        ["eb", n[1]],
+        ["loS", n[1]],
+        ["ss", Math.min(...n)], // las sombras
+      ])
+        if ($(i)) $(i).style.opacity = f === 1 ? "" : f
+      $("sy").style.pointerEvents = n[0] ? "" : "none"
+      $("eb").style.pointerEvents = n[1] ? "" : "none"
+    }
     if (esc3) return enC() ? undefined : void plLimpia()
     const r = plLimpia(),
       p = plPl()
@@ -20724,6 +20771,26 @@
       if (d) plDib(d, (u, h) => pxC(e.u + e.s * u, h), r, /^Proy/.test(c.g) ? (osc() ? "#ffb877" : "#b45309") : plCo())
     }
     x.restore()
+  }
+  // en corte el modelo es un solo dibujo: un control para todo
+  const plHC = () => enC() && vm === "2" && cx && PLI && !CA.sd && PLI.c.some((c) => plK().includes(c.k) && plEn(c, cx).ok),
+    plFC = () => (plHC() ? plF("mc") : 1)
+  const capPF = capaC
+  capaC = function () {
+    capPF()
+    const f = plFC(),
+      c = R3 && R3.domElement
+    if (c) {
+      c.style.opacity = f === 1 ? "" : f
+      c.parentNode.style.background = f === 1 ? "" : osc() ? "#14151b" : "#fff"
+    }
+    if (f !== 1) $("cs").querySelectorAll("g[clip-path]").forEach((g) => (g.style.opacity = f))
+  }
+  const armPl = arma3
+  arma3 = function () {
+    armPl()
+    // apagado del todo no se puede tocar sin querer
+    if (gr && !plFC()) for (const o of gr.children) if (o.userData.p || o.userData.y || o.userData.x) o.visible = false
   }
   // abre un corte que pase por el lugar del plano; si no hay, lo agrega
   async function plVa(c) {
@@ -20800,6 +20867,15 @@
     panPl()
     plPan()
   }
+  const plCt = (k, n) =>
+      `<b>${n}</b><div class="seg">${[
+        ["v", "Ver"],
+        ["d", "Difuminar"],
+        ["n", "Apagar"],
+      ]
+        .map(([v, x]) => `<button data-plm="${k}|${v}" class="${plMo(k) === v ? "on" : ""}" aria-pressed="${plMo(k) === v}">${x}</button>`)
+        .join("")}</div>`,
+    plCi = (l) => (l.some((k) => plMo(k) === "d") ? `<label class="tzi">Cuánto se ve lo difuminado<input type="range" class="plO" min="5" max="80" value="${Math.round(plMi() * 100)}"></label>` : "")
   function plPan() {
     const b = $("trz"),
       co = cv != null && vm === "2",
@@ -20815,6 +20891,7 @@
     if (pl) {
       if (PLI)
         h += `<label class="plQ">Plano existente<select class="plS"><option value="n">Ninguno</option><option value="s">El del nivel en que estoy</option>${PLI.p.map((q) => `<option value="${q.l}">${q.n}</option>`).join("")}</select></label>${plN() === "s" && !plPl() ? `<p class="plT">No hay plano de ${esc(nom(nl))}.</p>` : ""}${plN() === "n" ? "" : in_}`
+      if (PLI && plPl()) h += plCt("mp", "Mi propuesta") + plCt("me", "Lo existente, traído de los CAD") + plCi(["mp", "me"])
       const m = trE() ? "e" : UI.tz
       h += `<b>Otros niveles de la propuesta</b><div class="seg">${[
         ["n", "Ninguno"],
@@ -20832,7 +20909,7 @@
     }
     if (co && PLI) {
       let g = ""
-      h += (on ? in_ : "") + '<div class="plL">'
+      h += (on ? in_ + plCt("mc", "Modelo") + plCi(["mc"]) : "") + '<div class="plL">'
       for (const c of PLI.c) {
         const e = plEn(c, cu),
           aq = e.ok && Math.abs(e.w) < 1.5
@@ -20841,6 +20918,7 @@
       }
       h += "</div>"
     }
+    if (PLI && modo === "ed" && PLI.v < "2027-01-01b") h += '<p class="plT">Hay una versión corregida de los planos: sin lo tapado y con las columnas llenas.</p><button class="mas" data-plf="1">Cargar la versión nueva</button><input type="file" class="plF" accept=".json" hidden>'
     const y = (b.querySelector(".plL") || {}).scrollTop
     b.innerHTML = h
     if (y) b.querySelector(".plL") && (b.querySelector(".plL").scrollTop = y)
@@ -20865,6 +20943,22 @@
         guardaUI()
         redib()
       }
+    b.querySelectorAll("[data-plm]").forEach(
+      (x) =>
+        (x.onclick = () => {
+          const [k, v] = x.dataset.plm.split("|")
+          UI[k] = v
+          ve()
+          if (esc3) arma3()
+        }),
+    )
+    const o_ = b.querySelector(".plO")
+    if (o_)
+      o_.oninput = () => {
+        UI.mi = +o_.value / 100
+        guardaUI()
+        plRef()
+      }
     b.querySelectorAll("[data-tz]").forEach(
       (x) =>
         (x.onclick = () => {
@@ -20887,6 +20981,7 @@
         (x.onchange = () => {
           UI.pk = x.checked ? [...plK(), x.dataset.plk] : plK().filter((k) => k !== x.dataset.plk)
           ve()
+          if (UI.mc && UI.mc !== "v") arma3()
         }),
     )
     b.querySelectorAll("[data-plv]").forEach((x) => (x.onclick = () => plVa(PLI.c.find((c) => c.k === x.dataset.plv))))
@@ -20936,7 +21031,7 @@
   // ===== vista de cada uno: capas, nivel, encuadre y cámara. Se guarda por alternativa y por usuario
   // (dato "vista:<alternativa>:<usuario>"), fuera de la alternativa: no la modifica ni cuenta como cambio
   const VSU = WEB ? WEB.yo.id : "yo",
-    VSK = ["tx", "tz", "ti", "pc", "pk", "pi", "dm", "n3", "mq", "mqp", "es"],
+    VSK = ["tx", "tz", "ti", "pc", "pk", "pi", "mp", "me", "mc", "mi", "dm", "n3", "mq", "mqp", "es"],
     VSC = (id) => `vista:${id}:${VSU}`,
     VSM = {}
   let vsI = null, // alternativa que se está mirando
