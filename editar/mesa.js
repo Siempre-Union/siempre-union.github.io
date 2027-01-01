@@ -149,7 +149,7 @@
     dib = null,
     herr = "des",
     nodo = null
-  const CA = { exi: false, lim: true, limq: false, sd: false, sim: true, ref: true, urb: true, cor: true, gui: true, iso: true, not: true }
+  const CA = { exi: false, lim: true, limq: false, sd: false, sim: true, ref: true, urb: true, cor: true, gui: true, iso: true, not: true, los: true }
   const nom = (l) => (l < 0 ? (l === -1 ? "Subsuelo" : "Subsuelo " + -l) : l ? "Nivel " + l : "Planta baja"),
     noc = (l) => (l < 0 ? "SS" + (l < -1 ? -l : "") : l ? "N" + l : "PB"),
     lp = (p) => p.l || 0,
@@ -2329,6 +2329,7 @@
   function capas() {
     const sw = [
       ["exi", "Lo existente"],
+      ...(hayL() ? [["los", "Losas y estructura de la Sur alta"]] : []),
       ["dm", "Lo que se demuele"],
       ["sd", "Ver solo lo que se demuele"],
       ...(esc3 && !enC() ? [["n3", "Planos de nivel"]] : []),
@@ -8177,8 +8178,8 @@
   const nomV = () =>
       cv != null ? nomC(corC(cv)).split(",")[0] : !esc3 ? (esA() !== "M" ? "Planta, " + EA[esA()].toLowerCase() : nl ? "Planta " + nom(nl).toLowerCase() : "Planta baja") : esK != null ? ES3.find((e) => e.k === esK).n : t3 === "p" ? "Peatonal" : "3D",
     es3E = () => esc3 && (cv == null || vm === "3"),
-    claV = (d) => (d.p ? "p" + d.p : d.y ? "y" + d.y : "x" + d.x + "|" + (d.l || 0)),
-    mallas = () => gr.children.filter((m) => m.isMesh && m.visible && !m.userData.tapa && (m.userData.p || m.userData.y || m.userData.x))
+    claV = (d) => (d.es ? "e" + d.es : d.p ? "p" + d.p : d.y ? "y" + d.y : "x" + d.x + "|" + (d.l || 0)),
+    mallas = () => gr.children.filter((m) => m.isMesh && m.visible && !m.userData.tapa && (m.userData.p || m.userData.y || m.userData.x || (m.userData.es && enC())))
   // volúmenes visibles, según capas y niveles, que entran en el cuadro de la cámara
   function visto3() {
     cuadro3()
@@ -8307,7 +8308,7 @@
       },
       ya = new Set(),
       A3 = new T.Vector3(),
-      ent2 = (c) => (c[0] === "p" ? ["VISTA_MASAS", colE(pz(+c.slice(1)).e)] : c[0] === "y" ? ["VISTA_SIMBOLOS", SI[Y.find((y) => y.k === +c.slice(1)).t].c] : est(c.slice(1).split("|")[0]) === "d" ? ["VISTA_A_DEMOLER", "#E20613"] : ["VISTA_EXISTENTE", "#8b8f9e"])
+      ent2 = (c) => (c[0] === "e" ? ["VISTA_ESTRUCTURA", "#5d606c"] : c[0] === "p" ? ["VISTA_MASAS", colE(pz(+c.slice(1)).e)] : c[0] === "y" ? ["VISTA_SIMBOLOS", SI[Y.find((y) => y.k === +c.slice(1)).t].c] : est(c.slice(1).split("|")[0]) === "d" ? ["VISTA_A_DEMOLER", "#E20613"] : ["VISTA_EXISTENTE", "#8b8f9e"])
     // un objeto entra si algo suyo aparece en la pantalla
     const pan = (q) => {
       if (vi) return true
@@ -8378,6 +8379,13 @@
           if (p.some((v) => v[0] < 0 || v[0] > P0.L)) p = recP(p.map((v) => new T.Vector3(v[0], v[1], 0)), lados).map((v) => [v.x, v.y])
           if (p.length > 2) l.push({ L: "CORTE_UNIDO", c: u.c, p: p.map((v) => [v[0], -v[1]]), cl: 1, f: 1, w: UI.es.g, ct: 1 })
         }
+    for (const c of capS)
+      for (const q of c.ls) {
+        if (!pan(q.c)) continue
+        let p = q.c
+        if (p.some((v) => v[0] < 0 || v[0] > P0.L)) p = recP(p.map((v) => new T.Vector3(v[0], v[1], 0)), lados).map((v) => [v.x, v.y])
+        if (p.length > 2) l.push({ L: "CORTE_ESTRUCTURA", c: c.e.g === "sb" ? "#8a8d99" : UI.es.c3 || "#17181c", p: p.map((v) => [v[0], -v[1]]), cl: 1, f: 1, w: 0.6, ct: 1 })
+      }
     for (const c of capL) {
       if (capU && c.e !== "d" && !c.te) continue
       if (mq && c.e === "d" && !CA.sd && UI.dm !== true) continue
@@ -19164,10 +19172,15 @@
       "Lleno negro": { l: 22, s: 0, e: 0, c: "#17181c", g: 0, u: 1 },
       Línea: { l: 34, s: 0, e: 0, c: "#ffffff", g: 3, u: 1 },
       Unión: { l: 24, s: 10, e: 0, c: "#e20613", g: 0, u: 1 },
-      "Modelo blanco": { l: 70, s: 60, e: 1, c: "#3b3c43", g: 2.6, u: 1, b: 1 },
+      "Modelo blanco": { l: 70, s: 60, e: 1, c: "#3b3c43", g: 2.6, u: 1, b: 1, hu: 0 },
     },
-    preE = (n) => ({ ...ESP[n], m: "u", c2: "#b9bcc6", n }),
-    eSt = () => UI.es || (UI.es = preE("Estudio")),
+    preE = (n) => ({ hu: 1, mu: 20, lo: 25, cu: 1, c3: "#17181c", ...ESP[n], m: "u", c2: "#b9bcc6", n }),
+    eSt = () => {
+      if (!UI.es) UI.es = preE("Estudio")
+      // estilos guardados antes de que se pudiera ahuecar
+      if (UI.es.hu == null) Object.assign(UI.es, { hu: UI.es.b ? 0 : 1, mu: 20, lo: 25, cu: 1, c3: "#17181c" })
+      return UI.es
+    },
     gri = (a, t) => {
       const v = Math.round(255 - ((255 - a) * t) / 100)
         .toString(16)
@@ -19199,11 +19212,12 @@
       o = [],
       g = new Map(),
       C = window.ClipperLib
+    const HU = s.hu && C ? huecC(C) : null
     for (const l of capL) {
       if (l.te || l.e === "d") continue
       const c = colC(l)
       if (!s.u || !C) {
-        o.push({ c, r: rellena(l.ls), ab: l.ls.filter((q) => !q.z) })
+        o.push({ c, r: HU ? HU.de(rellena(l.ls)) : rellena(l.ls), ab: l.ls.filter((q) => !q.z) })
         continue
       }
       if (!g.has(c)) g.set(c, [])
@@ -19217,7 +19231,7 @@
       },
       vta = (q) => q.map((p) => [p.X / K, p.Y / K])
     for (const [c, l] of g) {
-      const P9 = l.flatMap((x) => rellena(x.ls).flatMap((r) => [ida(r.c, true), ...r.h.map((h) => ida(h, false))]))
+      const P9 = l.flatMap((x) => (HU ? HU.de(rellena(x.ls)) : rellena(x.ls)).flatMap((r) => [ida(r.c, true), ...r.h.map((h) => ida(h, false))]))
       if (!P9.length) continue
       const k = new C.Clipper()
       let u = new C.Paths()
@@ -19239,6 +19253,70 @@
     // lo existente va debajo de lo nuevo
     return o.sort((a, b) => (b.c === s.c2) - (a.c === s.c2))
   }
+  // espacios: quedan los muros, la losa de piso (hacia abajo) y la de arriba. Lo demás, vacío
+  function huecC(C) {
+    const s = eSt(),
+      K = 1000,
+      mu = (s.mu / 100) * K,
+      lo = (s.lo / 100) * K,
+      T0 = C.PolyType,
+      op = (t, a, b) => {
+        const k = new C.Clipper(),
+          o = new C.Paths()
+        if (a.length) k.AddPaths(a, T0.ptSubject, true)
+        if (b && b.length) k.AddPaths(b, T0.ptClip, true)
+        k.Execute(C.ClipType[t], o, C.PolyFillType.pftNonZero, C.PolyFillType.pftNonZero)
+        return o
+      },
+      ida = (r, sg) => {
+        const q = r.map((p) => ({ X: Math.round(p[0] * K), Y: Math.round(p[1] * K) }))
+        if (C.Clipper.Orientation(q) !== sg) q.reverse()
+        return q
+      },
+      mv = (P9, x, y) => P9.map((r) => r.map((p) => ({ X: p.X + x, Y: p.Y + y }))),
+      cam = (r) => [ida(r.c, true), ...r.h.map((h) => ida(h, false))],
+      // es un espacio si es alto, ancho y no una losa inclinada ni una grada
+      esp = (r) => {
+        const x = r.c.map((p) => p[0]),
+          y = r.c.map((p) => p[1]),
+          w = Math.max(...x) - Math.min(...x),
+          h = Math.max(...y) - Math.min(...y),
+          a = Math.abs(r.c.reduce((t, p, i) => { const q = r.c[(i + 1) % r.c.length]; return t + p[0] * q[1] - q[0] * p[1] }, 0)) / 2
+        return h > 1.8 && w > 0.6 && a / (w * h) > 0.55
+      }
+    const E9 = capL.filter((l) => !l.te && l.e !== "d" && !(l.T === "m" && !pz(l.k))).flatMap((l) => rellena(l.ls).filter(esp).map(cam)),
+      U = op("ctUnion", E9.flat())
+    // muro entero contra el exterior, medio de cada lado entre dos espacios
+    const Ui = mu ? op("ctIntersection", mv(U, mu, 0), mv(U, -mu, 0)) : U,
+      vac = E9.map((e) => {
+        let v = mu ? op("ctIntersection", mv(e, mu / 2, 0), mv(e, -mu / 2, 0)) : e
+        v = op("ctIntersection", v, Ui)
+        if (lo) {
+          const t = op("ctIntersection", v, mv(e, 0, -lo))
+          // sin cubierta: arriba de todo queda abierto
+          v = s.cu ? t : op("ctUnion", t, op("ctDifference", v, mv(U, 0, -lo)))
+        }
+        return v
+      }),
+      V = op("ctUnion", vac.flat())
+    const tree = (P9) => {
+      const t = new C.PolyTree(),
+        k = new C.Clipper()
+      if (!P9.length) return []
+      k.AddPaths(P9, T0.ptSubject, true)
+      k.Execute(C.ClipType.ctUnion, t, C.PolyFillType.pftNonZero, C.PolyFillType.pftNonZero)
+      const vt = (q) => q.map((p) => [p.X / K, p.Y / K])
+      return C.JS.PolyTreeToExPolygons(t).map((x) => ({ c: vt(x.outer), h: x.holes.map(vt) }))
+    }
+    return {
+      de: (rs) =>
+        rs.flatMap((r) => {
+          if (!esp(r)) return [r]
+          const e = cam(r)
+          return tree(op("ctUnion", op("ctDifference", e, V), lo ? op("ctDifference", op("ctDifference", mv(e, 0, -lo), e), V) : []))
+        }),
+    }
+  }
   // un contorno con huecos como un solo anillo, para los formatos que no los admiten
   const llaC = (r) => {
     let a = [...r.c]
@@ -19249,7 +19327,16 @@
     }
     return a
   }
-  armaCU = () => (capU = maqA() ? uneC() : null)
+  armaCU = () => {
+    capU = maqA() ? uneC() : null
+    if (!capU) return
+    for (const m of gr.children) {
+      const d = m.userData || {},
+        l = d.tapa && capL.find((x) => x.k === (d.p || d.y || d.x))
+      if (l && !l.te && l.e !== "d") m.material.visible = false
+    }
+    for (const u of capU) tapaC(u.r, u.c, { co: 1 }, cx)
+  }
   pintaCU = (pt) => {
     const s = eSt()
     return capU
@@ -19440,7 +19527,7 @@
     const s = eSt(),
       v = estiV(),
       co = cv != null,
-      F = [v, co, s.m, s.n].join()
+      F = [v, co, s.m, s.n, s.hu, hayL()].join()
     const re = (i, t) => $(i) && ($(i).textContent = t)
     if (F !== esF || !caE.firstChild) {
       esF = F
@@ -19453,12 +19540,12 @@
           ? ""
           : `<h4>Modelo</h4><label for="esl">Líneas<input type="range" id="esl" min="0" max="100" step="1"><output id="eslo"></output></label>${v === 2 ? "" : '<label for="ess">Tono de caras<input type="range" id="ess" min="0" max="100" step="1"><output id="esso"></output></label>'}<label for="ese" class="esC">Escalones de las gradas<input type="checkbox" role="switch" id="ese"></label>` +
             (co
-              ? `<h4>Corte</h4><label for="esm">Color<select id="esm"><option value="u">Uno solo</option><option value="n">Existente y nuevo</option><option value="s">Por sector</option></select></label>${s.m === "s" ? "" : swE("c", s.m === "n" ? "Nuevo" : "Relleno")}${s.m === "u" ? "" : swE("c2", "Existente")}<label for="esg">Contorno<input type="range" id="esg" min="0" max="4" step="0.5"><output id="esgo"></output></label><label for="esu" class="esC">Unir lo cortado<input type="checkbox" role="switch" id="esu"></label>`
+              ? `<h4>Corte</h4><label for="esm">Color<select id="esm"><option value="u">Uno solo</option><option value="n">Existente y nuevo</option><option value="s">Por sector</option></select></label>${s.m === "s" ? "" : swE("c", s.m === "n" ? "Nuevo" : "Relleno")}${s.m === "u" ? "" : swE("c2", "Existente")}<label for="esg">Contorno<input type="range" id="esg" min="0" max="4" step="0.5"><output id="esgo"></output></label><label for="esu" class="esC">Unir lo cortado<input type="checkbox" role="switch" id="esu"></label><h4>Espacios en el corte</h4><label for="esh" class="esC">Ver vacíos, con muros y losas<input type="checkbox" role="switch" id="esh"></label>${s.hu ? '<label for="esw">Muros<input type="range" id="esw" min="0" max="60" step="5"><output id="eswo"></output></label><label for="esz">Losas<input type="range" id="esz" min="0" max="60" step="5"><output id="eszo"></output></label><label for="esk" class="esC">Cubierta arriba de todo<input type="checkbox" role="switch" id="esk"></label>' : ""}${hayL() ? swE("c3", "Estructura") : ""}`
               : '<p class="s">El relleno y el contorno de lo cortado aparecen acá cuando estás en un corte.</p>'))
       caE.querySelectorAll("[data-en]").forEach(
         (b) =>
           (b.onclick = () => {
-            UI.es = { ...preE(b.dataset.en), m: s.m, c2: s.c2 }
+            UI.es = { ...preE(b.dataset.en), m: s.m, c2: s.c2, c3: s.c3, ...(b.dataset.en === "Modelo blanco" ? {} : { hu: s.hu, mu: s.mu, lo: s.lo, cu: s.cu }) }
             cv == null && t3 === "p" ? (UI.mqp = true) : (UI.mq = true)
             aplE(1)
           }),
@@ -19478,8 +19565,12 @@
       on("esg", "g", (t) => +t.value)
       on("ese", "e", (t) => (t.checked ? 1 : 0), "onchange")
       on("esu", "u", (t) => (t.checked ? 1 : 0), "onchange")
+      on("esw", "mu", (t) => +t.value)
+      on("esz", "lo", (t) => +t.value)
+      on("esh", "hu", (t) => (t.checked ? 1 : 0), "onchange")
+      on("esk", "cu", (t) => (t.checked ? 1 : 0), "onchange")
       on("esm", "m", (t) => t.value, "onchange")
-      for (const k of ["c", "c2"]) {
+      for (const k of ["c", "c2", "c3"]) {
         caE.querySelectorAll(`[data-sw="${k}"]`).forEach(
           (b) =>
             (b.onclick = () => {
@@ -19493,14 +19584,18 @@
       }
       if (foco && $(foco)) $(foco).focus()
     }
-    for (const [i, k] of [["esl", "l"], ["ess", "s"], ["esg", "g"]]) if ($(i) && document.activeElement !== $(i)) $(i).value = s[k]
+    for (const [i, k] of [["esl", "l"], ["ess", "s"], ["esg", "g"], ["esw", "mu"], ["esz", "lo"]]) if ($(i) && document.activeElement !== $(i)) $(i).value = s[k]
     re("eslo", s.l + " %")
     re("esso", s.s + " %")
     re("esgo", s.g ? String(s.g).replace(".", ",") : "sin")
+    re("eswo", s.mu ? s.mu + " cm" : "sin")
+    re("eszo", s.lo ? s.lo + " cm" : "sin")
+    if ($("esh")) $("esh").checked = !!s.hu
+    if ($("esk")) $("esk").checked = !!s.cu
     if ($("ese")) $("ese").checked = !!s.e
     if ($("esu")) $("esu").checked = !!s.u
     if ($("esm")) $("esm").value = s.m
-    for (const k of ["c", "c2"]) {
+    for (const k of ["c", "c2", "c3"]) {
       caE.querySelectorAll(`[data-sw="${k}"]`).forEach((b) => {
         const o = b.dataset.c === s[k]
         b.classList.toggle("on", o)
@@ -19529,6 +19624,212 @@
     if (e) UI.es = e.est ? copE(e.est) : e.q ? preE("Modelo blanco") : eSt()
     await abreEE(k)
     panE()
+  }
+  // ===== estructura real de la Sur alta (dato "estructura", de los planos de Astori): losas, columnas y vigas
+  // cada elemento es un perfil (y, z) que corre de x0 a x1, en coordenadas de los CAD
+  const EST = (() => {
+      try {
+        return JSON.parse((WEB && window.CAU_DATOS.estructura) || "{}")
+      } catch (e) {
+        return {}
+      }
+    })(),
+    hayL = () => !!(EST.e && EST.e.length),
+    verL = () => hayL() && CA.los !== false && !CA.sd,
+    // la base de la Sur baja se va si se demuele la Sur baja
+    grL = (g) => est(g === "sb" ? "SUR-BAJA" : "SUR-ALTA") !== "d",
+    aML = (x, y) => [x * EST.m[0] - y * EST.m[1] + EST.m[2], -(x * EST.m[1] + y * EST.m[0]) + EST.m[3]]
+  let geL = null,
+    capS = []
+  function geoL() {
+    if (geL) return geL
+    geL = {}
+    for (const g of ["sa", "sb"]) {
+      const o = []
+      for (const e of EST.e) {
+        if (e.g !== g) continue
+        const q = parE(e.p),
+          n = q.length,
+          [a, b] = e.x.map((x) => q.map(([y, z]) => { const w = aML(x, y); return [w[0], z, w[1]] })),
+          ar = q.reduce((t, p, i) => t + p[0] * q[(i + 1) % n][1] - q[(i + 1) % n][0] * p[1], 0),
+          tr = (x, y, z) => (ar > 0 ? o.push(...x, ...y, ...z) : o.push(...x, ...z, ...y))
+        for (const t of T.ShapeUtils.triangulateShape(q.map((p) => new T.Vector2(p[0], p[1])), [])) {
+          const [i, j, k] = ar > 0 ? t : t
+          o.push(...a[i], ...a[k], ...a[j], ...b[i], ...b[j], ...b[k])
+        }
+        for (let i = 0; i < n; i++) {
+          const j = (i + 1) % n
+          tr(a[i], a[j], b[j])
+          tr(a[i], b[j], b[i])
+        }
+      }
+      const G3 = new T.BufferGeometry()
+      G3.setAttribute("position", new T.BufferAttribute(new Float32Array(o), 3))
+      G3.computeVertexNormals()
+      geL[g] = { g: G3, e: new T.EdgesGeometry(G3, 25) }
+    }
+    return geL
+  }
+  // en el corte, cada elemento por su cuenta: así se lee dónde termina cada losa
+  const gE1 = []
+  function corL(P0) {
+    const o = []
+    EST.e.forEach((e, i) => {
+      if (!grL(e.g)) return
+      const ys = e.p.filter((_, j) => j % 2 === 0),
+        c = [Math.min(...ys), Math.max(...ys)].flatMap((y) => e.x.map((x) => aCU(P0, ...aML(x, y))))
+      if (Math.min(...c.map((q) => q[1])) > 0 || Math.max(...c.map((q) => q[1])) < 0) return
+      if (!gE1[i]) {
+        const s = EST.e, k = geL
+        EST.e = [e]
+        geL = null
+        const r = geoL()[e.g]
+        gE1[i] = r.g
+        r.e.dispose()
+        EST.e = s
+        geL = k
+      }
+      const ls = cortaM(gE1[i], null, P0)
+      if (ls.length) o.push({ e, ls })
+    })
+    return o
+  }
+  const arma3L = arma3
+  arma3 = function () {
+    arma3L()
+    capS = []
+    if (!esce || !gr || !verL()) return
+    const G = geoL(),
+      mq = maqA(),
+      s = eSt(),
+      cp = (cA() && cx && cx.pl) || null,
+      pl = enC() && vm === "2"
+    for (const g of ["sa", "sb"]) {
+      if (!grL(g)) continue
+      const c = mq ? gri(195, Math.min(100, s.s + 22)) : K3("#6a6d7a", "#b4b7c2"),
+        o = { side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 3, clippingPlanes: cp, color: c },
+        m = new T.Mesh(G[g].g, mq && !(pl && !s.b) ? new T.MeshLambertMaterial(o) : pl ? new T.MeshBasicMaterial({ ...o, fog: false }) : new T.MeshLambertMaterial(o)),
+        l = new T.LineSegments(G[g].e, new T.LineBasicMaterial({ color: mq ? lnE() : K3("#c9ccd8", "#3b3d47"), clippingPlanes: cp }))
+      m.castShadow = m.receiveShadow = mq
+      m.userData = { co: 1, es: g, fijo: 1 }
+      l.userData = { co: 1, es: g, fijo: 1 }
+      gr.add(m, l)
+    }
+    if (cA()) {
+      capS = corL(cx)
+      for (const q of capS) {
+        const r = rellena(q.ls)
+        tapaC(r, s.c3 || TIN, { co: 1 }, cx)
+      }
+    }
+    if (R3) R3.shadowMap.needsUpdate = true
+    dib3()
+  }
+  const capaL = capaC
+  capaC = function () {
+    capaL()
+    if (!enC() || !capS.length || !verL()) return
+    const pt = (p) => pxC(p[0], p[1]).map((v) => v.toFixed(1)).join(" "),
+      s = eSt()
+    let h = "",
+      t = ""
+    const ya = []
+    for (const { e, ls } of capS) {
+      h += `<path d="${ls.map((q) => "M" + q.c.map(pt).join("L") + "Z").join("")}" fill="${e.g === "sb" ? "#8a8d99" : s.c3 || TIN}" stroke="${TIN}" stroke-width="${e.g === "sb" ? 1 : 0.6}"/>`
+      if (e.t !== "l" || oc.z < 9) continue
+      const q = ls.flatMap((l) => l.c),
+        a = Math.min(...q.map((p) => p[0])),
+        b = Math.max(...q.map((p) => p[0])),
+        y = Math.max(...q.map((p) => p[1])),
+        ab = e.g === "sb" ? 17 + (y - Math.min(...q.map((p) => p[1]))) * oc.z : -5
+      if (b - a > 12 || b - a < 2) continue
+      const p = pxC((a + b) / 2, y),
+        x = e.g === "sb" ? "Base Sur baja (a verificar)" : "Losa " + sg(r2(y))
+      if (ya.some((v) => Math.abs(v[0] - p[0]) < 90 && Math.abs(v[1] - p[1] - ab) < 15)) continue
+      ya.push([p[0], p[1] + ab])
+      if (UI.lt !== false) t += `<text x="${p[0].toFixed(1)}" y="${(p[1] + ab).toFixed(1)}" text-anchor="middle" font-size="12" fill="${TIN}" stroke="#fff" stroke-width="3" paint-order="stroke">${x}</text>`
+    }
+    const w = vm === "2" ? 'clip-path="url(#cc)"' : ""
+    $("cs").insertAdjacentHTML("beforeend", `<g ${w} pointer-events="none">${h}${t}</g>`)
+  }
+  // planta: borde de las losas del nivel, con columnas
+  const pinLo = pinta
+  pinta = function () {
+    pinLo()
+    let g = $("loS")
+    if (!g) {
+      const a = $("anS")
+      if (!a) return
+      g = document.createElementNS(NS, "svg")
+      g.id = "loS"
+      g.setAttribute("aria-hidden", "true")
+      g.style.cssText = "position:absolute;inset:0;width:100%;height:100%;pointer-events:none"
+      a.parentNode.insertBefore(g, a)
+    }
+    if (!verL() || esc3 || esN || esA() !== "M") return void (g.innerHTML = "")
+    const z = cota(nl),
+      f = (p) => pX(...aML(...p)).map((v) => v.toFixed(1)).join(" "),
+      r = (x0, x1, y0, y1) => `M${f([x0, y0])}L${f([x1, y0])}L${f([x1, y1])}L${f([x0, y1])}Z`
+    let h = "",
+      q = ""
+    const L = []
+    for (const e of EST.e) {
+      if (!grL(e.g)) continue
+      const p = parE(e.p),
+        ys = p.map((v) => v[0]),
+        zs = p.map((v) => v[1]),
+        y0 = Math.min(...ys),
+        y1 = Math.max(...ys),
+        z0 = Math.min(...zs),
+        z1 = Math.max(...zs)
+      if (e.t === "c" && z0 <= z + 0.6 && z1 > z + 0.6) h += r(...e.x, y0, y1)
+      if (e.t === "l" && Math.abs(z1 - z) < 0.65) L.push([...e.x, y0, y1, e])
+    }
+    // tramos contiguos iguales: un solo contorno
+    if (window.ClipperLib && L.length)
+      for (const k of ["sa", "sb"]) {
+        const C = ClipperLib,
+          c = new C.Clipper(),
+          u = new C.Paths()
+        c.AddPaths(L.filter((l) => l[4].g === k).map(([a, b, y, w]) => [[a, y], [b, y], [b, w], [a, w]].map((p) => ({ X: Math.round(p[0] * 1000), Y: Math.round(p[1] * 1000) }))), C.PolyType.ptSubject, true)
+        c.Execute(C.ClipType.ctUnion, u, C.PolyFillType.pftNonZero, C.PolyFillType.pftNonZero)
+        for (const s of u) q += `<path d="M${s.map((p) => f([p.X / 1000, p.Y / 1000])).join("L")}Z" fill="none" stroke="#fff" stroke-width="5" opacity=".75"/><path d="M${s.map((p) => f([p.X / 1000, p.Y / 1000])).join("L")}Z" fill="none" stroke="${k === "sa" ? "#0b57d0" : "#b45309"}" stroke-width="2.2" stroke-dasharray="${k === "sa" ? "none" : "8 5"}"/>`
+        const s = L.filter((l) => l[4].g === k)
+        if (s.length) {
+          const [x, y] = k === "sa" ? [192, -106] : [192, -98.2],
+            w = pX(...aML(x, y)),
+            b = pX(...aML(x + 10, y)),
+            an = (Math.atan2(b[1] - w[1], b[0] - w[0]) * 180) / PI
+          q += `<text transform="translate(${w[0].toFixed(1)} ${w[1].toFixed(1)}) rotate(${an.toFixed(1)})" text-anchor="middle" font-size="12.5" font-weight="600" fill="${k === "sa" ? "#0b57d0" : "#92400e"}" stroke="#fff" stroke-width="4" paint-order="stroke">${k === "sa" ? "Losa de la Sur alta" : "Base de la Sur baja, sin verificar"}</text>`
+        }
+      }
+    g.innerHTML = q + (h ? `<path d="${h}" fill="${TIN}" stroke="#fff" stroke-width=".8"/>` : "")
+  }
+  // Existente: cargar el archivo una sola vez
+  const panelXL = panelX
+  panelX = function () {
+    panelXL()
+    if (modo !== "ed" || !WEB || hayL() || !AML.length) return
+    const d = document.createElement("div")
+    d.className = "ent exP"
+    d.innerHTML = '<h3>Losas y estructura de la Sur alta</h3><p class="s">Falta cargar el archivo datos-estructura.json. Se hace una sola vez y sirve para los dos.</p><button id="loC" class="pri">Cargar el archivo</button><input type="file" id="loF" accept=".json" hidden>'
+    $("ban").prepend(d)
+    $("loC").onclick = () => $("loF").click()
+    $("loF").onchange = async (e) => {
+      try {
+        const j = JSON.parse(await e.target.files[0].text()).datos
+        if (!j || !JSON.parse(j.estructura).e.length) throw 0
+        $("loC").disabled = true
+        $("loC").textContent = "Cargando…"
+        await WEB.nube.cargaDato("estructura", j.estructura)
+        guardaAct()
+        setTimeout(() => location.reload(), 1200)
+      } catch (x) {
+        avisar("No se pudo cargar. Tiene que ser datos-estructura.json.")
+        $("loC").disabled = false
+        $("loC").textContent = "Cargar el archivo"
+      }
+    }
   }
   // ===== vista de cada uno: capas, nivel, encuadre y cámara. Se guarda por alternativa y por usuario
   // (dato "vista:<alternativa>:<usuario>"), fuera de la alternativa: no la modifica ni cuenta como cambio
