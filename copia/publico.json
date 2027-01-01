@@ -1,4 +1,14 @@
 {
- "entregables": [],
+ "entregables": [
+  {
+   "n": 1,
+   "mes": 1,
+   "instancia": "Relevamiento inicial detallado y análisis de situación actual",
+   "titulo": "Programa de espacios existentes",
+   "estado": "entregado",
+   "texto_publico": "",
+   "publicado": true
+  }
+ ],
  "piezas": []
 }
