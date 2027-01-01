@@ -3301,9 +3301,22 @@
       if (enC()) return zoomC(1 / f)
       if (esPe()) return camina(f < 1 ? 4 : -4, 0)
       esK = null
-      ob.d = Math.max(6, Math.min(1600, ob.d * f))
+      aleja(ob.d * f)
       dib3()
-    }
+    },
+    // mirando de costado, acercarse conserva la altura de la cámara: así se entra debajo de una tribuna
+    aleja = (d) => {
+      const n = Math.max(6, Math.min(1600, d))
+      // en el tope, sigue avanzando
+      if (d < n && ob.e < 0.35 && !C3.ax) {
+        ob.x -= Math.sin(ob.a) * (n - d)
+        ob.z -= Math.cos(ob.a) * (n - d)
+      }
+      if (ob.e < 0.35 && !C3.ax) ob.y = Math.max(0.3, Math.min(80, ob.y + Math.sin(ob.e) * (ob.d - n)))
+      ob.d = n
+    },
+    // lo más bajo que llega: 30 cm sobre el ±0,00
+    bajo3 = () => (C3.ax ? 0.03 : Math.max(-1.4, Math.asin(Math.max(-1, Math.min(1, (0.3 - ob.y) / ob.d)))))
   const alt = (l) => cota(l) + l * +$("rs").value
   const cir3 = (p) => {
     const c = Math.cos((p.g * PI) / 180),
@@ -3514,23 +3527,29 @@
         }
         return
       }
-      const pan = (x, y) => {
+      const panP = (x, y) => {
         const k = (ob.d / A) * 2 * tanV(C3.fa)
         esK = null
         ob.x -= (Math.cos(ob.a) * x + Math.sin(ob.a) * y) * k
         ob.z -= (-Math.sin(ob.a) * x + Math.cos(ob.a) * y) * k
-      }
+      },
+        // de costado, arrastrar hacia arriba o abajo sube o baja la cámara
+        pan = (x, y) => {
+          if (ob.e >= 0.35 || C3.ax) return panP(x, y)
+          panP(x, 0)
+          ob.y = Math.max(0.3, Math.min(80, ob.y + (ob.d / A) * 2 * tanV(C3.fa) * y))
+        }
       if (q.size === 2) {
         const [m, n] = [...q.values()],
           d = Math.hypot(m[0] - n[0], m[1] - n[1])
-        if (di) ob.d = Math.max(6, Math.min(1600, (ob.d * di) / d))
+        if (di) aleja((ob.d * di) / d)
         di = d
         pan(x / 2, y / 2)
       } else if (e.shiftKey || e.buttons === 2) pan(x, y)
       else {
         esK = null
         ob.a -= x * 0.006
-        ob.e = Math.max(0.03, Math.min(1.5707, ob.e + y * 0.005))
+        ob.e = Math.max(bajo3(), Math.min(1.5707, ob.e + y * 0.005))
       }
       dib3()
     }
@@ -12074,6 +12093,7 @@
   }
   function camAe() {
     if (!camP) camP = cam3
+    ob.e = Math.max(ob.e, bajo3())
     const o = ob,
       t = tanV(C3.fa),
       v = [Math.sin(o.a) * Math.cos(o.e), Math.sin(o.e), Math.cos(o.a) * Math.cos(o.e)]
@@ -12087,7 +12107,7 @@
     } else {
       cam3 = camP
       cam3.fov = (2 * Math.atan(t) * 180) / PI
-      cam3.near = 1
+      cam3.near = Math.max(0.1, Math.min(1, o.d / 80))
       cam3.far = 6000
       cam3.aspect = W / A
       cam3.position.set(o.x + v[0] * o.d, o.y + v[1] * o.d, o.z + v[2] * o.d)
