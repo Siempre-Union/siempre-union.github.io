@@ -406,6 +406,7 @@
       c = Math.cos((p.g * PI) / 180),
       n = Math.sin((p.g * PI) / 180)
     p.pts = p.pts.map((q) => [q[0] - s[0], q[1] - s[1]])
+    epT(p, 1, 1, -s[0], -s[1])
     p.x += s[0] * c - s[1] * n
     p.y += s[0] * n + s[1] * c
   }
@@ -3650,6 +3651,7 @@
       const d = dims(p),
         k = i ? d[1] / v : v / d[0]
       p.pts = p.pts.map((q) => [q[0] * k, q[1] / k])
+      epT(p, k, 1 / k, 0, 0)
     } else p.w = i ? p.m / (c * v * v) : (c * v * v) / p.m
   }
   // cambia los m² y respeta la medida fija
@@ -3657,7 +3659,11 @@
     const d = p.fm != null && p.f !== "c" ? dims(p)[p.fm] : 0
     p.m = m
     if (p.f === "a") p.pts = aM2(p.pts, m)
-    if (p.f === "g") p.pts = escala(p.pts, Math.sqrt(m / area(p.pts)))
+    if (p.f === "g") {
+      const k = Math.sqrt(m / area(p.pts))
+      p.pts = escala(p.pts, k)
+      epT(p, k, k, 0, 0)
+    }
     if (d) pone(p, p.fm, d)
   }
   const ejes = (p) => {
@@ -4076,6 +4082,7 @@
     return { v, L, s: t * L, x, y, lo: v.t === "l" ? f : () => 0, hi: (m, n) => f(m, n) + e, a: e, b: e + t * L }
   }
   const volTx = (p) => {
+    if (p.ep && amD(p)) return "Escalones del CAD"
     const v = vlm(p)
     return VN[v.t] + ", " + (v.t === "r" ? n2(v.h) + " m" : n0.format(v.a) + (p.vs ? "° a " + n0.format(p.vs.a) : "") + "°")
   }
@@ -4136,7 +4143,7 @@
       )
   const volumen = (p) => {
     const v = vlm(p)
-    return `<div class="cas">${["r", "l", "c"].map((t) => carta("vt", t, VN[t], IV[t], v.t === t)).join("")}</div><div id="vs">${corte(p)}</div>${p.vs ? panelV(p) : ""}${v.t === "r" ? `<div class="num"><label for="vh">Alto (m)<input id="vh" inputmode="decimal" value="${n2(v.h)}"></label></div>` : `${p.vs ? "" : `<input type="range" id="vr" aria-label="Ángulo" min="1" max="60" step="1" value="${v.a}">`}<div class="num"><label for="va" ${p.vs ? "hidden" : ""}>Ángulo (°)<input id="va" inputmode="decimal" value="${+v.a.toFixed(2).replace(/\.?0+$/, "")}"></label><label for="vh">${v.t === "l" ? "Espesor (m)" : "Alto del borde bajo (m)"}<input id="vh" inputmode="decimal" value="${n2(v.h)}"></label></div><p class="s" id="vn">${volNota(p)}</p>${v.t === "l" ? `<p class="s" style="margin-bottom:4px">El espesor va</p>${segJ(v.j || 0)}<p class="s">${v.j ? "La línea de arranque y el ángulo son los de la cara de arriba." : "La línea de arranque y el ángulo son los de la cara de abajo."}</p>` : ""}<button id="vg">Cambiar el lado que sube</button>`}${p.vs ? "" : panelV(p)}${esc3 ? "" : '<button id="v3">Ver en 3D</button>'}`
+    return `${p.ep && amD(p) ? '<p class="s">Conserva los escalones del CAD, con el fondo plano. Si cambiás el ángulo o el espesor, pasa a losa inclinada lisa.</p>' : ""}<div class="cas">${["r", "l", "c"].map((t) => carta("vt", t, VN[t], IV[t], v.t === t)).join("")}</div><div id="vs">${corte(p)}</div>${p.vs ? panelV(p) : ""}${v.t === "r" ? `<div class="num"><label for="vh">Alto (m)<input id="vh" inputmode="decimal" value="${n2(v.h)}"></label></div>` : `${p.vs ? "" : `<input type="range" id="vr" aria-label="Ángulo" min="1" max="60" step="1" value="${v.a}">`}<div class="num"><label for="va" ${p.vs ? "hidden" : ""}>Ángulo (°)<input id="va" inputmode="decimal" value="${+v.a.toFixed(2).replace(/\.?0+$/, "")}"></label><label for="vh">${v.t === "l" ? "Espesor (m)" : "Alto del borde bajo (m)"}<input id="vh" inputmode="decimal" value="${n2(v.h)}"></label></div><p class="s" id="vn">${volNota(p)}</p>${v.t === "l" ? `<p class="s" style="margin-bottom:4px">El espesor va</p>${segJ(v.j || 0)}<p class="s">${v.j ? "La línea de arranque y el ángulo son los de la cara de arriba." : "La línea de arranque y el ángulo son los de la cara de abajo."}</p>` : ""}<button id="vg">Cambiar el lado que sube</button>`}${p.vs ? "" : panelV(p)}${esc3 ? "" : '<button id="v3">Ver en 3D</button>'}`
   }
   const acercarP = (p) => {
     if (enC()) {
@@ -8322,10 +8329,12 @@
       const es = [b3.min.x, b3.max.x].flatMap((x) => [b3.min.z, b3.max.z].map((z) => aCU(P0, x, z)))
       if (Math.max(...es.map((e) => e[1])) < 0 || Math.min(...es.map((e) => e[1])) > F) continue
       if (!pan(es.flatMap((e) => [[e[0], b3.min.y], [e[0], b3.max.y]]))) continue
-      const g = new T.EdgesGeometry(m.geometry, 25),
+      const sE0 = sinEs(m.userData),
+        eV = edV(m, !!sE0),
+        g = eV ? eV[0] : new T.EdgesGeometry(m.geometry, 25),
         a = g.attributes.position,
         [LA, col0] = ent2(c),
-        sE = sinEs(m.userData),
+        sE = eV ? null : sE0,
         col = mq && UI.es ? (/DEMOLER/.test(LA) ? "#f08a90" : lnE()) : col0
       for (let i = 0; i < a.count; i += 2) {
         const q = [0, 1].map((j) => {
@@ -8819,6 +8828,7 @@
             p.m = m
             const d = dims(p)
             p.pts = p.pts.map((q) => (i ? [q[0], (q[1] * (m / c / o)) / d[1]] : [(q[0] * (m / c / o)) / d[0], q[1]]))
+            epT(p, i ? 1 : m / c / o / d[0], i ? m / c / o / d[1] : 1, 0, 0)
           } else {
             p.m = m
             pone(p, 1 - i, o)
@@ -9796,7 +9806,24 @@
     cambio()
     avisar(`Va de ${sg(r2(x.z0))} a ${sg(r2(cota(lp(p)) + dzP(p) + perfil(p).b))}, como ${BI[b]}.`)
   }
+  // campo de juego: se escribe la cota de la cara de arriba. El modelo de lo existente la tiene a +0,88 (un solo punto medido)
+  const CES = 0.88,
+    z9 = (p) => cota(lp(p)) + dzP(p) + subC(p),
+    sinCa = (c) => !c || c.dz == null,
+    usaCe = '<button data-ces="1">Usar +0,88</button>'
+  $("ficha").addEventListener("click", (e) => {
+    if (!e.target.closest("[data-ces]")) return
+    const c = P.find((p) => p.e === CANCHA)
+    if (!c) return
+    marca()
+    c.dz = r2(CES - cota(lp(c)))
+    cambio()
+    ficha()
+    avisar("Campo de juego a +0,88. La isóptica ya usa esa altura.")
+  })
   const alturaH = (p) => {
+    if (p.e === CANCHA)
+      return `<div class="num"><label for="fZz">Cara de arriba, respecto de ±0,00 (m)<input id="fZz" inputmode="text" placeholder="Sin definir" value="${p.dz == null ? "" : sg(r2(cota(lp(p)) + p.dz)).replace("±", "")}"></label></div>${p.dz == null ? `<p class="s mas">Sin definir: la isóptica la está tomando a ±0,00.</p><p class="s">El modelo de lo existente la tiene a +0,88, según un solo punto medido. Falta verificarla en la cancha.</p>${usaCe}` : '<p class="s">Es la altura que usa la isóptica.</p>'}<p class="s" id="fZt">Va de ${sg(r2(z9(p) + perfil(p).mn))} a ${sg(r2(z9(p)))}.</p>`
     const z = cota(lp(p)) + dzP(p),
       x = exBajo(p)
     return `<div class="num"><label for="fZz">Más o menos sobre el nivel (m)<input id="fZz" inputmode="text" value="${dzP(p) ? (dzP(p) > 0 ? "+" : "-") + n2(Math.abs(dzP(p))) : "0"}"></label></div><p class="s" id="fZt">Va de ${sg(r2(z + perfil(p).mn))} a ${sg(r2(z + perfil(p).b))}.</p>${subC(p) ? `<p class="s">Todavía no le pusiste altura: en 3D se dibuja a ${sg(cota(0) + 0.9)} para que no la tape el césped existente.</p>` : ""}${x.length ? `<label class="s" for="fEx">Igualar la altura con lo existente</label><select id="fEx"><option value="">Elegir</option>${x.map((e) => `<option value="${e.b}">${BI[e.b]}: ${sg(r2(e.z0))} a ${sg(r2(e.z1))}</option>`).join("")}</select>` : ""}`
@@ -9805,7 +9832,7 @@
     const v = num(t.replace("−", "-").replace("+", ""))
     if (!isFinite(v)) return cambio()
     marca()
-    const d = r2(Math.max(-60, Math.min(60, v)))
+    const d = r2(Math.max(-60, Math.min(60, q.e === CANCHA ? v - cota(lp(q)) : v)))
     if (d || q.e === CANCHA) q.dz = d
     else delete q.dz
     cambio()
@@ -10366,6 +10393,10 @@
     armaCU = () => {},
     pintaCU = () => "",
     sinEs = () => null,
+    edV = () => null,
+    amD = (p) => (p.am ? AM[p.am] : null),
+    epT = () => {},
+    selC = (l) => l.ls,
     recC = null,
     tC = null
   const AF = {
@@ -10614,7 +10645,7 @@
         gr.children[gr.children.length - 1].userData.co = capU ? 1 : 0
       }
       if (capU && UI.es.g) for (const u of capU) for (const x of u.r) for (const c of [x.c, ...x.h]) con(c, 1, "#17181c")
-      for (const l of capL) if (!capU || l.s || l.e === "d") for (const s of l.ls) con(s.c, s.z, l.s ? "#E20613" : capU ? "#b00010" : K3("#ffffff", "#141418"))
+      for (const l of capL) if (!capU || l.s || l.e === "d") for (const s of capU && l.s ? selC(l) : l.ls) con(s.c, s.z, l.s ? "#E20613" : capU ? "#b00010" : K3("#ffffff", "#141418"))
     }
   }
   const arma31 = arma3
@@ -10731,7 +10762,7 @@
     for (const l of capL) {
       if (capU && !l.s && !l.te && l.e !== "d") continue
       if (mq && l.e === "d" && !CA.sd && UI.dm !== true) continue
-      const d = l.ls.map((q) => "M" + q.c.map(pt).join("L") + (q.z ? "Z" : "")).join(""),
+      const d = (capU && l.s ? selC(l) : l.ls).map((q) => "M" + q.c.map(pt).join("L") + (q.z ? "Z" : "")).join(""),
         w = l.T === "e" ? 1.6 : 2.6
       g += `<path d="${d}" fill="${l.te ? "none" : l.T === "e" ? (l.e === "d" ? "url(#rd)" : "none") : mq ? "none" : "url(#rc)"}" fill-rule="evenodd" stroke="${l.s ? "#E20613" : l.e === "d" ? "#b00010" : ink}" stroke-width="${l.s ? 3.4 : w}" stroke-linejoin="round" opacity="${l.te ? 0.3 : 1}"/>`
     }
@@ -17132,6 +17163,10 @@
           f = r.f,
           n = r.r.length,
           q = fiI != null && fiI < n ? fiI : null
+        {
+          const c = P.find((x) => x.e === CANCHA)
+          h += sinCa(c) ? `<p class="s mas">El campo de juego no tiene altura: la isóptica lo toma a ±0,00.</p>${c ? usaCe : ""}` : `<p class="s">Campo de juego a ${sg(r2(canI().z))}. Se cambia tocando la cancha.</p>`
+        }
         if (f.mal) h += `<p class="s mas">Esta grada sube hacia la cancha: girá la pendiente en Volumen.</p>`
         else if (f.D < 1) h += `<p class="s mas">La primera fila está pegada al foco o lo pisa: la isóptica no se puede calcular bien. Alejá la grada o corré el foco hacia adentro.</p>`
         else if (i.aj && r.mi < (i.c || 0.09) - 0.001 && !i.cf) h += `<p class="s mas">No llega al margen buscado: la contrahuella tiene un tope de 1,20 m.</p>`
@@ -19058,7 +19093,7 @@
     p.pts = a.q.map((q) => [...q])
     p.de = a.n
     p.db = a.b
-    if (a.e && a.e.length > 2) {
+    if (a.e) {
       // grada: losa con la pendiente media, apoyada en la primera fila
       const s = [...a.e].sort((x, y) => x[2] - y[2]),
         ce = (r) => r.reduce((t, q) => [t[0] + q[0] / r.length, t[1] + q[1] / r.length], [0, 0]),
@@ -19066,8 +19101,10 @@
         b = ce(s.filter((x) => x[2] <= z[0] + 0.01).flatMap((x) => x[0])),
         c = ce(s.filter((x) => x[2] >= z[z.length - 1] - 0.01).flatMap((x) => x[0])),
         L = Math.hypot(c[0] - b[0], c[1] - b[1]) || 1
+      // se ve igual que antes de adaptarla; la losa lisa de abajo vale si después se le cambia el volumen
       p.v = { t: "l", j: 1, h: 0.3, a: +((Math.atan2(z[z.length - 1] - z[0], L) * 180) / PI).toFixed(2), d: +((Math.atan2(c[1] - b[1], c[0] - b[0]) * 180) / PI).toFixed(2) }
       p.dz = +(a.z + z[0] - cota(lp(p))).toFixed(3)
+      p.ep = { i: a.i, s: [1, 1], o: [0, 0], v: JSON.stringify(p.v) }
     } else {
       const y = a.a || [a.e[0][1], a.e[0][2]]
       p.v = { t: "r", h: +(y[1] - y[0]).toFixed(3) }
@@ -19095,8 +19132,72 @@
       return [q[0] - p.x, q[1] - p.y]
     },
     perfil9 = perfil
+  // una grada adaptada conserva los escalones del CAD (p.ep) hasta que se le cambia el volumen:
+  // i ambiente, s escala y o corrimiento de sus filas dentro de la pieza, v volumen con el que se adaptó
+  const epC = new Map()
+  const conEp = (p) => !!(p.ep && p.f === "g" && p.pts && AM[p.ep.i] && AM[p.ep.i].e && p.ep.v === JSON.stringify(p.v) && !p.gr && !p.vs)
+  amD = (p) => {
+    if (p.am) return AM[p.am]
+    if (!conEp(p)) return null
+    const k = JSON.stringify([p.ep, p.pts, p.x, p.y, p.g])
+    if (epC.has(k)) return epC.get(k)
+    if (epC.size > 300) {
+      for (const a of epC.values()) delete geoE[a.i], delete fonG[a.i], delete conG[a.i]
+      epC.clear()
+    }
+    const o = AM[p.ep.i],
+      [sx, sy] = p.ep.s,
+      [ox, oy] = p.ep.o,
+      C = window.ClipperLib,
+      K = 1000,
+      B = o.e.map(([r, , z]) => [r.map((q) => [q[0] * sx + ox, q[1] * sy + oy]), z])
+    let e = B.map(([r, z]) => [r, z - 1, z])
+    const cj = (l) => l.map((q) => q.map((v) => v.toFixed(2)).join()).join(";"),
+      igual = cj(p.pts) === cj(o.q.map((q) => [q[0] * sx + ox, q[1] * sy + oy]))
+    if (C && !igual) {
+      const ida = (r) => { const q = r.map((v) => ({ X: Math.round(v[0] * K), Y: Math.round(v[1] * K) })); return C.Clipper.Orientation(q) ? q : q.reverse() },
+        vt = (q) => q.map((v) => [v.X / K, v.Y / K]),
+        op = (t, a, b) => {
+          const c = new C.Clipper(),
+            r = new C.Paths()
+          c.AddPaths(a, C.PolyType.ptSubject, true)
+          c.AddPaths(b, C.PolyType.ptClip, true)
+          c.Execute(C.ClipType[t], r, C.PolyFillType.pftNonZero, C.PolyFillType.pftNonZero)
+          return r.filter((q) => Math.abs(C.Clipper.Area(q)) > 2e4)
+        },
+        F = [ida(p.pts)]
+      e = B.flatMap(([r, z]) => op("ctIntersection", [ida(r)], F).map((q) => [vt(q), z - 1, z]))
+      // lo que la planta tiene de más sigue a la altura de la fila más cercana
+      for (const q of op("ctDifference", F, B.map(([r]) => ida(r)))) {
+        if (!C.Clipper.Orientation(q)) continue
+        const u = vt(q),
+          m = u.reduce((t, v) => [t[0] + v[0] / u.length, t[1] + v[1] / u.length], [0, 0])
+        let d = 1e9,
+          z = 0
+        for (const [r, h] of B) { const t = disP(m, r); if (t < d) (d = t), (z = h) }
+        e.push([u, z - 1, z])
+      }
+      if (!e.length) return null
+    }
+    const a = { i: "ep" + epC.size + "_" + Math.random().toString(36).slice(2, 7), b: "", x: p.x, y: p.y, g: p.g, z: 0, q: p.pts, e }
+    const f = fonE(a)
+    a.e = a.e.map((x, i) => [x[0], Math.min(...f[i].map((v) => v[0])), x[2]])
+    epC.set(k, a)
+    return a
+  }
+  // la planta se corrió o se estiró: las filas la siguen
+  epT = (p, kx, ky, dx, dy) => {
+    if (!p.ep) return
+    p.ep = { ...p.ep, s: [p.ep.s[0] * kx, p.ep.s[1] * ky], o: [p.ep.o[0] * kx + dx, p.ep.o[1] * ky + dy] }
+  }
   perfil = function (p, q) {
-    const a = p.am && AM[p.am]
+    const a = amD(p)
+    // el campo de juego: la altura que se escribe es la de la cara de arriba
+    if (!a && p.e === CANCHA) {
+      const f = perfil9(p, q),
+        h = f.v.h || 0.25
+      return { ...f, lo: () => -h, hi: () => 0, a: 0, b: 0, mn: -h }
+    }
     if (!a) return perfil9(p, q)
     const v = vlm(p)
     if (!a.e) return { v, L: 0, s: 0, mn: a.a[0], lo: () => a.a[0], hi: () => a.a[1], a: a.a[1], b: a.a[1] }
@@ -19108,6 +19209,177 @@
       }
     return { v, L: 0, s: 0, mn, lo: (m, n) => (en(m, n) || [0, mn])[1], hi: (m, n) => (en(m, n) || [0, 0, mx])[2], a: mx, b: mx }
   }
+  // ---------- cara de abajo de las gradas: un plano inclinado que pasa a ESB por debajo de cada rincón, no un escalón por fila
+  const ESB = 0.15,
+    fonG = {}
+  const disP = (p, r) => {
+    let d = 1e9
+    for (let i = 0; i < r.length; i++) {
+      const a = r[i],
+        b = r[(i + 1) % r.length],
+        x = b[0] - a[0],
+        y = b[1] - a[1],
+        t = Math.max(0, Math.min(1, ((p[0] - a[0]) * x + (p[1] - a[1]) * y) / (x * x + y * y || 1)))
+      d = Math.min(d, Math.hypot(a[0] + x * t - p[0], a[1] + y * t - p[1]))
+    }
+    return d
+  }
+  // por cada franja, en cada vértice: [altura de abajo, si es un extremo de la grada]
+  function fonE(a) {
+    if (fonG[a.i]) return fonG[a.i]
+    const zs = [...new Set(a.e.map((x) => x[2]))].sort((x, y) => x - y),
+      df = zs.slice(1).map((z, i) => z - zs[i]).sort((x, y) => x - y),
+      h = df[df.length >> 1] || 0,
+      de = (z, q) => (z == null ? null : Math.min(...a.e.filter((x) => x[2] === z).map((x) => disP(q, x[0]))))
+    return (fonG[a.i] = a.e.map(([r, , z]) => {
+      const i = zs.indexOf(z)
+      let b = r.map((q) => de(zs[i - 1], q)),
+        s = r.map((q) => de(zs[i + 1], q))
+      // sin fila pegada de ese lado, es un borde
+      if (b[0] == null || Math.min(...b) > 0.1) b = null
+      if (s[0] == null || Math.min(...s) > 0.1) s = null
+      const mb = b && Math.max(...b),
+        ms = s && Math.max(...s),
+        z0 = b && z - zs[i - 1] < 1.7 * h ? zs[i - 1] : z - h
+      return r.map((_, k) => {
+        const f = b && s ? b[k] / (b[k] + s[k] || 1) : s ? 1 - s[k] / (ms || 1) : b ? b[k] / (mb || 1) : 0.5
+        return [z0 + (z - z0) * f - ESB, (!b && f < 0.1) || (!s && f > 0.9)]
+      })
+    }))
+  }
+  // triángulos de la cara de abajo, mirando hacia abajo. En una franja larga se cose el borde bajo con el alto:
+  // un triángulo entre puntos lejanos de un mismo arco la dejaría ondulada
+  const arS = (q) => q.reduce((t, u, j) => { const k = q[(j + 1) % q.length]; return t + u[0] * k[1] - k[0] * u[1] }, 0)
+  // triángulos de un contorno, todos mirando hacia abajo
+  function trP(q) {
+    const l = T.ShapeUtils.triangulateShape(q.map((p) => new T.Vector2(p[0], p[1])), []),
+      a = l.reduce((t, [a, b, c]) => t + arS([q[a], q[b], q[c]]), 0)
+    return a > 0 ? l : l.map(([a, b, c]) => [a, c, b])
+  }
+  function trF(q, z) {
+    const n = q.length,
+      o = [],
+      su = arS(q) > 0,
+      pon = (a, b, c) => o.push(su ? [a, b, c] : [a, c, b]),
+      m = (Math.min(...z) + Math.max(...z)) / 2,
+      al = z.map((v) => v > m),
+      cam = al.filter((v, i) => v !== al[(i + 1) % n]).length
+    if (n > 10 && cam === 2) {
+      const i0 = al.findIndex((v, i) => !v && al[(i + n - 1) % n]),
+        R = [...Array(n).keys()].map((i) => (i + i0) % n),
+        B = R.filter((i) => !al[i]),
+        A = R.filter((i) => al[i]).reverse(),
+        L = (C) => {
+          const l = [0]
+          for (let i = 1; i < C.length; i++) l.push(l[i - 1] + Math.hypot(q[C[i]][0] - q[C[i - 1]][0], q[C[i]][1] - q[C[i - 1]][1]))
+          return l.map((v) => v / (l[l.length - 1] || 1))
+        },
+        lb = L(B),
+        la = L(A)
+      let i = 0,
+        j = 0
+      while (i < B.length - 1 || j < A.length - 1)
+        if (j === A.length - 1 || (i < B.length - 1 && lb[i + 1] <= la[j + 1])) pon(B[i], B[i + 1], A[j]), i++
+        else pon(B[i], A[j + 1], A[j]), j++
+      return o
+    }
+    return trP(q)
+  }
+  // el bloque entero, con la misma cara de abajo que sus ambientes
+  const geoBF = geoB,
+    fonB = {}
+  geoB = function (b) {
+    if (fonB[b]) return fonB[b]
+    const o = geoBF(b),
+      L = AML.filter((a) => a.b === b && a.e)
+    fonB[b] = o
+    // en los bloques calcados las paredes vienen al revés que las tapas: sin darlas vuelta, el corte no cierra
+    if (mod(b).pl) {
+      const q = o.g.attributes.position.array
+      for (let i = 0; i < q.length; i += 9) {
+        const ux = q[i + 3] - q[i],
+          uz = q[i + 5] - q[i + 2],
+          vx = q[i + 6] - q[i],
+          vz = q[i + 8] - q[i + 2]
+        if (Math.abs(ux * vz - uz * vx) > 1e-5) continue
+        for (let k = 3; k < 6; k++) [q[i + k], q[i + k + 3]] = [q[i + k + 3], q[i + k]]
+      }
+      o.g.computeVertexNormals()
+    }
+    if (!L.length) return o
+    // una fila suelta (pasillo o bandeja) viene unida a las demás: va con ellas
+    {
+      const t = new Set(L.flatMap((a) => a.e.map((x) => Math.round((a.z + x[2]) * 100) + "|" + Math.round((a.z + x[1]) * 100))))
+      for (const a of AML) if (a.b === b && a.a && !a.e && t.has(Math.round((a.z + a.a[1]) * 100) + "|" + Math.round((a.z + a.a[0]) * 100))) L.push(a)
+    }
+    // las gradas del bloque se cambian por los mismos sólidos de sus ambientes, que ya tienen la cara de abajo plana
+    const M = new Map(),
+      c = (v) => Math.round(v * 10)
+    for (const a of L) {
+      const co = Math.cos(rad(a.g)),
+        n = Math.sin(rad(a.g))
+      for (const [r, z0, z1] of a.e || (a.h || [a.q]).map((q) => [q, ...a.a]))
+        for (const q of r) {
+          const e = [a.x + q[0] * co - q[1] * n, a.y + q[0] * n + q[1] * co, a.z + z0, a.z + z1, Math.round((a.z + z0) * 100) + "|" + Math.round((a.z + z1) * 100)],
+            k = c(e[0]) + "," + c(e[1])
+          M.has(k) ? M.get(k).push(e) : M.set(k, [e])
+        }
+    }
+    const enRe2 = (a, m) => {
+        const co = Math.cos(rad(a.g)),
+          n = Math.sin(rad(a.g)),
+          x = m[0] - a.x,
+          y = m[1] - a.y
+        return [x * co + y * n, -x * n + y * co]
+      },
+      q = o.g.attributes.position.array,
+      me = new Map(),
+      es = (x, y, z) => {
+        const k = [x, y, z].map((v) => Math.round(v * 200)).join()
+        if (me.has(k)) return me.get(k)
+        // a qué filas puede pertenecer este vértice
+        const r = new Set()
+        for (let u = -1; u < 2; u++)
+          for (let v = -1; v < 2; v++) for (const e of M.get(c(x) + u + "," + (c(z) + v)) || []) if (Math.hypot(e[0] - x, e[1] - z) < 0.09 && (Math.abs(e[2] - y) < 0.012 || Math.abs(e[3] - y) < 0.012)) r.add(e[4])
+        me.set(k, r)
+        return r
+      },
+      n = []
+    for (let i = 0; i < q.length; i += 9) {
+      const A = es(q[i], q[i + 1], q[i + 2]),
+        B = A.size && es(q[i + 3], q[i + 4], q[i + 5]),
+        D = B && B.size && es(q[i + 6], q[i + 7], q[i + 8])
+      if (D && [...A].some((k) => B.has(k) && D.has(k))) {
+        // una tapa es de la grada si su centro cae sobre una fila
+        const pl = Math.abs(q[i + 1] - q[i + 4]) + Math.abs(q[i + 1] - q[i + 7]) < 0.01,
+          m = [(q[i] + q[i + 3] + q[i + 6]) / 3, (q[i + 2] + q[i + 5] + q[i + 8]) / 3]
+        if (!pl || L.some((a) => { const u = enRe2(a, m); return (a.e ? a.e.map((x) => x[0]) : a.h || [a.q]).some((r) => dentro(u, r) || disP(u, r) < 0.02) })) continue
+      }
+      for (let k = 0; k < 9; k++) n.push(q[i + k])
+    }
+    const pon = (l) => {
+        const g = new T.BufferGeometry()
+        g.setAttribute("position", new T.BufferAttribute(new Float32Array(l), 3))
+        return g
+      },
+      r0 = pon(n),
+      E3 = new T.EdgesGeometry(r0, 25),
+      l = [...E3.attributes.position.array]
+    for (const a of L) {
+      const m = baseE(null, a)
+      m.v.forEach((v, i) => n.push(i % 3 === 1 ? v + a.z : v))
+      m.l.forEach((v, i) => l.push(i % 3 === 1 ? v + a.z : v))
+    }
+    r0.dispose()
+    E3.dispose()
+    o.g.dispose()
+    o.e.dispose()
+    o.g = pon(n)
+    o.g.setAttribute("uv", new T.BufferAttribute(new Float32Array(Array.from({ length: (n.length / 3) * 2 }, (_, i) => (i % 2 ? 0 : (n[(i / 2) * 3] + n[(i / 2) * 3 + 2] + n[(i / 2) * 3 + 1]) * 0.12))), 2))
+    o.g.computeVertexNormals()
+    o.e = pon(l)
+    return o
+  }
   const geoE = {}
   function baseE(p, a) {
     if (geoE[a.i]) return geoE[a.i]
@@ -19116,6 +19388,7 @@
       w = (q) => [a.x + q[0] * c - q[1] * n, a.y + q[0] * n + q[1] * c],
       v = [],
       l = [],
+      ab = [],
       an = (r, y) => r.forEach((q, i) => { const k = r[(i + 1) % r.length]; l.push(q[0], y, q[1], k[0], y, k[1]) }),
       pieza = (rs, z0, z1) => {
         const s = new T.Shape(rs[0].map((q) => new T.Vector2(q[0], q[1])))
@@ -19127,11 +19400,27 @@
         g.dispose()
       }
     if (a.e)
-      for (const [r, z0, z1] of a.e) {
-        const q = r.map(w)
-        pieza([q], z0, z1)
+      a.e.forEach(([r, , z1], i) => {
+        const q = r.map(w),
+          f = fonE(a)[i],
+          zb = f.map((x) => x[0]),
+          t = trF(q, zb),
+          su = arS(q) > 0,
+          P3 = (k, y) => v.push(q[k][0], y, q[k][1])
+        for (const x of t) for (const k of x) P3(k, zb[k])
+        for (const x of trP(q)) for (const k of [x[0], x[2], x[1]]) P3(k, z1)
+        q.forEach((_, j) => {
+          const k = (j + 1) % q.length,
+            [A, B] = su ? [j, k] : [k, j]
+          P3(B, zb[B]), P3(A, zb[A]), P3(A, z1)
+          P3(B, zb[B]), P3(A, z1), P3(B, z1)
+        })
         an(q, z1)
-      }
+        q.forEach((u, j) => {
+          const k = (j + 1) % q.length
+          if (Math.abs(f[j][0] - f[k][0]) > 0.04 || (f[j][1] && f[k][1])) ab.push(u[0], f[j][0], u[1], q[k][0], f[k][0], q[k][1])
+        })
+      })
     else {
       const rs = (a.h || [a.q]).map((r) => r.map(w))
       pieza(rs, a.a[0], a.a[1])
@@ -19141,11 +19430,11 @@
         if (a.a[1] - a.a[0] > 0.5 && r.length < 24) r.forEach((q) => l.push(q[0], a.a[0], q[1], q[0], a.a[1], q[1]))
       }
     }
-    return (geoE[a.i] = { v: new Float32Array(v), l: new Float32Array(l) })
+    return (geoE[a.i] = { v: new Float32Array(v), l: new Float32Array([...l, ...ab]), ab })
   }
   const masa9 = masa
   masa = function (p, y, col, op, d, on) {
-    const a = p.am && AM[p.am]
+    const a = amD(p)
     if (!a) return masa9(p, y, col, op, d, on)
     const b = baseE(p, a),
       sube = (u) => {
@@ -19327,6 +19616,21 @@
     }
     return a
   }
+  // contorno de lo elegido: uno solo, no uno por escalón
+  selC = (l) => {
+    const C = window.ClipperLib
+    if (!C || l.ls.length < 2) return l.ls
+    const K = 1000
+    let u = l.ls.filter((q) => q.z).map((q) => { const r = q.c.map((p) => ({ X: Math.round(p[0] * K), Y: Math.round(p[1] * K) })); return C.Clipper.Orientation(r) ? r : r.reverse() })
+    for (const d of [20, -20]) {
+      const f = new C.ClipperOffset(4, 1),
+        n = new C.Paths()
+      f.AddPaths(C.Clipper.SimplifyPolygons(u, C.PolyFillType.pftNonZero), C.JoinType.jtMiter, C.EndType.etClosedPolygon)
+      f.Execute(n, d)
+      u = n
+    }
+    return [...u.map((q) => ({ c: q.map((p) => [p.X / K, p.Y / K]), z: 1 })), ...l.ls.filter((q) => !q.z)]
+  }
   armaCU = () => {
     capU = maqA() ? uneC() : null
     if (!capU) return
@@ -19414,7 +19718,7 @@
       return s.size ? (y0, y1) => enEs(s, y0) && enEs(s, y1) : null
     }
     const p = d.p && pz(d.p),
-      a = p && p.am && AM[p.am]
+      a = p && amD(p)
     if (a && a.e) {
       const z = alt(lp(p)) + dzP(p) + (cA() ? 0 : zEx),
         s = new Set(a.e.flatMap((x) => [x[1], x[2]]).map((v) => Math.round((z + v) * 100)))
@@ -19426,6 +19730,21 @@
       return (y0, y1) => enEs(s, y0) && enEs(s, y1)
     }
     return null
+  }
+  // líneas de lo calcado para exportar y para las láminas: las mismas que se ven
+  edV = (m, sE) => {
+    const d = m.userData
+    if (d.x) {
+      const q = partesB(d.x).find((v) => v.l === (d.l || 0))
+      return q && escB(d.x).size ? [(sE ? bordeL(d.x, q.l, q.e) : q.e).clone(), 1] : null
+    }
+    const p = d.p && pz(d.p),
+      a = p && amD(p)
+    if (!a || !a.e) return null
+    const y = alt(lp(p)) + dzP(p) + (cA() ? 0 : zEx),
+      g = new T.BufferGeometry()
+    g.setAttribute("position", new T.BufferAttribute(new Float32Array([...(sE ? [...conE9(a), ...baseE(p, a).ab] : baseE(p, a).l)].map((v, j) => (j % 3 === 1 ? v + y : v))), 3))
+    return [g, 1]
   }
   const maqE = maqueta
   maqueta = function () {
@@ -19456,13 +19775,13 @@
         M.opacity = 1
         if (!s.e && m.isLineSegments) {
           const p = ant.p && pz(ant.p),
-            a = p && p.am && AM[p.am]
+            a = p && amD(p)
           let g = null
           if (ant.x && escB(ant.x).size) g = bordeL(ant.x, ant.l, m.geometry)
           else if (a && a.e) {
             const y = alt(lp(p)) + dzP(p) + (cA() ? 0 : zEx) + 0.02
             g = new T.BufferGeometry()
-            g.setAttribute("position", new T.BufferAttribute(new Float32Array(conE9(a).map((v, j) => (j % 3 === 1 ? v + y : v))), 3))
+            g.setAttribute("position", new T.BufferAttribute(new Float32Array([...conE9(a), ...baseE(p, a).ab].map((v, j) => (j % 3 === 1 ? v + y : v))), 3))
           } else if (!(p && p.gr && tbF(p))) return
           m.visible = false
           if (g) {
