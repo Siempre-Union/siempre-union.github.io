@@ -58,6 +58,16 @@
     SU[s.id] = u
     E[s.id] = { id: s.id, n: s.n, m, c: fam(s.n), u, min: 1, se: true }
   }
+  // lo existente que no tiene lugar en el programa: se ve y se suma aparte
+  const SXE = ["Espacio vacante", "Pileta y Drenner existentes", "Locales a liberar", "Otros existentes", "Canchas auxiliares"],
+    AM = {}
+  {
+    const s = { id: "sx", n: "Existente sin lugar en el programa", m: 0, u: [] },
+      u = { id: "sx", n: s.n, m: 0, s, f: [] }
+    SXE.forEach((n) => (E[n] = { id: n, n, m: 0, c: "servicio", u, min: 0.01, sx: 1 }))
+  }
+  let normE = () => {}
+  const nomP = (p) => (p.am && AM[p.am] ? AM[p.am].n.charAt(0) + AM[p.am].n.slice(1).toLowerCase() : E[p.e].n)
   const TOT = PR.p.reduce((a, s) => a + s.m, 0),
     CAMPO = PR.campo,
     CANCHA = PR.cancha
@@ -170,7 +180,7 @@
     }
   const sinAs = () => lista().reduce((a, e) => a + queda(e), 0),
     deMas = () => lista().reduce((a, e) => a + demas(e), 0)
-  const enMesa = () => P.reduce((a, p) => a + p.m, 0),
+  const enMesa = () => P.reduce((a, p) => a + (E[p.e] && E[p.e].sx ? 0 : p.m), 0),
     lista = () => PR.p.flatMap((s) => uds(s).flatMap((u) => (abierto(u.id) ? u.f.map((f) => f[2]) : [u.id])))
   let RC = {}, // recorridos: dónde está cada paso y qué se confirmó
     CT = [],
@@ -217,6 +227,7 @@
         ) + 1
       if (WEB) seq = SQW = s0 > SQW && s0 < SQW + 1e6 ? s0 : SQW
       nl = Math.max(N[0], Math.min(N[1], nl))
+      normE()
     }
   const decision = () => ({ MALVICINO: { s: "q" }, SEDE: { s: "q" }, IPEI: { s: "q" }, PORTON: { s: "q" } })
   const escenas = () => ["Partido en el 15 de Abril", "Partido en el Malvicino", "Show en el Malvicino", "Entrenamiento de los chicos"].map((n, i) => ({ k: 91 + i, n, p: i ? [] : JSON.parse(PLZ) }))
@@ -308,6 +319,10 @@
       }
     return false
   }
+  // contorno propio de una pieza poligonal: el calcado del CAD o el editado a mano
+  const pG = (p) => (p.am ? (AM[p.am] ? AM[p.am].q : [-1, 1, 1, -1].map((x, i) => (x * Math.sqrt(p.m)) / 2).map((x, i) => [x, (i < 2 ? -1 : 1) * (Math.sqrt(p.m) / 2)])) : p.pts),
+    muG = (p, q) => (p.f === "g" ? pG(p) : muestra(p.pts, q)),
+    camG = (p) => (p.am && AM[p.am] && AM[p.am].h ? AM[p.am].h.map((r) => cam(r) + "Z").join("") : cam(pG(p)) + "Z")
   const escala = (p, k) => p.map((q) => [q[0] * k, q[1] * k]),
     aM2 = (p, m) => escala(p, Math.sqrt(m / area(muestra(p))))
   const medio = (p) => {
@@ -324,12 +339,14 @@
       const a = Math.sqrt(p.m * p.w)
       return [a / 2, p.m / a / 2]
     }
-    return [Math.max(...p.pts.map((q) => Math.abs(q[0]))), Math.max(...p.pts.map((q) => Math.abs(q[1])))]
+    return [Math.max(...pG(p).map((q) => Math.abs(q[0]))), Math.max(...pG(p).map((q) => Math.abs(q[1])))]
   }
   const traza = (p) => {
     const [a, b] = medio(p)
     return p.f === "s"
       ? cam(locA(p)) + "Z"
+      : p.f === "g"
+        ? camG(p)
       : p.f === "a"
         ? curva(p.pts)
         : p.f === "r"
@@ -354,6 +371,7 @@
     }
   }
   function cantidad(p, m) {
+    if (p.am) return false
     const o = E[p.e],
       otra = comp !== "aux" && pz(+comp),
       bol = otra ? otra.m - o.min : LIB,
@@ -383,7 +401,7 @@
     if (!cruza(muestra(r, 5))) p.pts = r
   }
   function centrar(p) {
-    const m = muestra(p.pts),
+    const m = p.f === "g" ? ((b) => [[b[0], b[1]], [b[2], b[3]]])(caja(p.pts)) : muestra(p.pts),
       s = m.reduce((a, q) => [a[0] + q[0], a[1] + q[1]], [0, 0]).map((v) => v / m.length),
       c = Math.cos((p.g * PI) / 180),
       n = Math.sin((p.g * PI) / 180)
@@ -477,9 +495,10 @@
         }
         if ($("pz").children[i] !== e) $("pz").insertBefore(e, $("pz").children[i] || null)
         e.setAttribute("transform", `translate(${p.x} ${p.y}) rotate(${p.g})`)
-        e.setAttribute("aria-label", E[p.e].n + ", " + n2(p.m) + " m²")
+        e.setAttribute("aria-label", nomP(p) + ", " + n2(p.m) + " m²")
         const f = e.firstChild
         f.setAttribute("d", traza(p))
+        if (p.am) f.setAttribute("fill-rule", "evenodd")
         const ac = lp(p) === nl
         e.style.display = ac || trz(lp(p)) ? "" : "none"
         e.style.pointerEvents = ac ? "" : "none"
@@ -650,9 +669,9 @@
       return
     }
     $("hd").innerHTML =
-      `<g transform="translate(${p.x} ${p.y}) rotate(${p.g})">${p.f === "a" ? `<path d="${cam(p.pts)}Z" fill="none" style="stroke:var(--red)" stroke-dasharray="3 5" stroke-width="1" ${NV}/>` : ""}${p.f === "c" ? h(a, 0, "d", "Agrandar o achicar: cambia los m²") : p.f === "a" ? p.pts.map((q, i) => h(q[0], q[1], "n" + i, "Mover el nudo")).join("") : p.f === "s" ? manA(p, h) : manR(p, h, a, b)}${puntasV(p, h)}</g>` +
+      `<g transform="translate(${p.x} ${p.y}) rotate(${p.g})">${p.f === "a" || p.f === "g" ? `<path d="${cam(p.pts)}Z" fill="none" style="stroke:var(--red)" stroke-dasharray="3 5" stroke-width="1" ${NV}/>` : ""}${p.f === "c" ? h(a, 0, "d", "Agrandar o achicar: cambia los m²") : p.f === "a" || p.f === "g" ? p.pts.map((q, i) => h(q[0], q[1], "n" + i, "Mover el nudo")).join("") : p.f === "s" ? manA(p, h) : manR(p, h, a, b)}${puntasV(p, h)}</g>` +
       manGi(!!(ini && ini.G), "h") +
-      (p.pv || (p.f !== "c" && p.f !== "a") ? manMo() : "") +
+      (p.pv || (p.f !== "c" && p.f !== "a" && p.f !== "g") ? manMo() : "") +
       (TODO ? hT : "")
   }
   // ===== vista
@@ -923,9 +942,11 @@
                 i = j
               }
             }
-            const m = muestra(p.pts, 2)[i * 2 + 1]
+            const u9 = p.pts[i],
+              w9 = p.pts[(i + 1) % n],
+              m = p.f === "g" ? [(u9[0] + w9[0]) / 2, (u9[1] + w9[1]) / 2] : muestra(p.pts, 2)[i * 2 + 1]
             p.pts.splice(i + 1, 0, m)
-            p.pts = aM2(p.pts, p.m)
+            if (p.f !== "g") p.pts = aM2(p.pts, p.m)
             cambio()
           }
         if ($("fM"))
@@ -1042,6 +1063,7 @@
     exA = { id, m }
   }
   function cambio() {
+    normE()
     guardar()
     avisaMas()
     if (esc3) arma3()
@@ -1109,7 +1131,7 @@
   // "i": cada parte con la forma y la proporción de la masa madre. "d": repartidas dentro de la misma figura
   async function abrir(u, p, modo = "i") {
     const U0 = SU[u],
-      v = P.filter((x) => x.e === u),
+      v = P.filter((x) => x.e === u && !x.am),
       hi_ = [...U0.f].sort((a, b) => b[1] - a[1]),
       M = hi_.reduce((a, f) => a + f[1], 0),
       nm = U0.se ? "subsectores" : "funciones"
@@ -1118,7 +1140,7 @@
     }
     marca()
     AB = U0.se ? AB.filter((x) => x !== u) : [...AB, u]
-    P = P.filter((x) => x.e !== u)
+    P = P.filter((x) => x.e !== u || x.am)
     ms.clear()
     if (v.length) {
       const o = JSON.parse(JSON.stringify(p && v.includes(p) ? p : v[0]))
@@ -1229,11 +1251,11 @@
   // el sector entero como una sola masa, o de nuevo en subsectores
   async function juntarS(id) {
     const s = SU[id].s,
-      v = P.filter((p) => E[p.e].u.s === s)
+      v = P.filter((p) => E[p.e].u.s === s && !p.am)
     if (v.length && !(await preguntar(`¿Juntar ${s.n}?`, `${v.length === 1 ? "La pieza que está en la mesa vuelve" : "Las " + v.length + " piezas que están en la mesa vuelven"} a la mesa auxiliar, y el sector queda como una sola masa. Lo podés deshacer.`, "Juntar"))) return
     marca()
     const ids = s.u.map((u) => u.id)
-    P = P.filter((p) => E[p.e].u.s !== s)
+    P = P.filter((p) => E[p.e].u.s !== s || p.am)
     AB = [...AB.filter((x) => !ids.includes(x)), s.id]
     sel = null
     ms.clear()
@@ -1246,8 +1268,8 @@
   function reunir(u) {
     marca()
     const f = SU[u].f.map((x) => x[2]),
-      n = P.filter((p) => f.includes(p.e)).length
-    P = P.filter((p) => !f.includes(p.e))
+      n = P.filter((p) => f.includes(p.e) && !p.am).length
+    P = P.filter((p) => !f.includes(p.e) || p.am)
     AB = AB.filter((x) => x !== u)
     sel = null
     cambio()
@@ -1501,7 +1523,7 @@
     marca(i.ft)
     nod.get(i.q.k).style.opacity = 1
     if (!i.h && sobreAux(e)) return devolver(i.q)
-    if (i.q.f === "a") centrar(i.q)
+    if (i.q.f === "a" || i.q.f === "g") centrar(i.q)
     cambio()
   }
   S.onpointerup = S.onpointercancel = suelta
@@ -1610,7 +1632,7 @@
   }
   // ===== tabla
   const NV2 = (p) => nom(lp(p)),
-    FO = { c: "Círculo", e: "Elipse", r: "Rectángulo", a: "Ameba", s: "Arco" },
+    FO = { c: "Círculo", e: "Elipse", r: "Rectángulo", a: "Ameba", s: "Arco", g: "Polígono" },
     filas = () =>
       lista().map((e) => {
         const o = E[e],
@@ -1746,6 +1768,8 @@
     PILETA: "Pileta",
     PORTON: "Portón histórico",
     "CANCHA-AUX": "Canchas auxiliares",
+    BAR: "Bar Unión",
+    EXTERIOR: "Playones, patios y accesos",
   }
   const ES = { q: { n: "Queda", c: "#8b8f9e" }, d: { n: "Se demuele", c: "#E20613" }, u: { n: "En duda", c: "#c4c6cf" } },
     SUELO = ["TERRENO", "CAMPO"],
@@ -1761,13 +1785,14 @@
         })
     o.p = f2(o.p, f)
     for (const k in o.z) o.z[k] = f2(o.z[k], f)
+    for (const k in o.pl || {}) o.pl[k] = f2(o.pl[k], f)
   }
   function f2(a, f) {
     return a.map(f)
   }
-  const camE = (b) =>
-    mod(b)
-      .p.map((p) => p.map((r) => cam(r) + "Z").join(""))
+  const camE = (b, l) =>
+    ((mod(b).pl && mod(b).pl[l]) || mod(b).p)
+      .map((p) => p.map((r) => cam(r) + "Z").join(""))
       .join("")
   const exiV = () => CA.exi || (pest === "X" && modo === "ed"),
     // UI.dm: null sigue a "Lo existente"; true o false manda sobre lo que se demuele
@@ -1862,7 +1887,7 @@
           t += `<path d="${camE(b)}" fill="none" style="stroke:light-dark(#a9abb6,#6d707e)" stroke-width="1" stroke-dasharray="3 5" ${NV} pointer-events="none"/>`
         continue
       }
-      h += `<path data-s="x${b}" class="sm" tabindex="0" role="button" aria-label="${BI[b]}, ${ES[e].n}" d="${camE(b)}" fill-rule="evenodd" style="fill:${e === "q" ? "light-dark(#c3c6d0,#5c5f6d)" : e === "d" ? "url(#ede)" : "url(#edu)"};stroke:${xb === b || ms.has(b) ? "var(--link)" : e === "d" ? "#E20613" : "light-dark(#7d808d,#9a9dab)"}" stroke-width="${xb === b || ms.has(b) ? 4 : 1.2}" ${NV}/>`
+      h += `<path data-s="x${b}" class="sm" tabindex="0" role="button" aria-label="${BI[b]}, ${ES[e].n}" d="${camE(b, CA.sd ? null : nl)}" fill-rule="evenodd" style="fill:${e === "q" ? "light-dark(#c3c6d0,#5c5f6d)" : e === "d" ? "url(#ede)" : "url(#edu)"};stroke:${xb === b || ms.has(b) ? "var(--link)" : e === "d" ? "#E20613" : "light-dark(#7d808d,#9a9dab)"}" stroke-width="${xb === b || ms.has(b) ? 4 : 1.2}" ${NV}/>`
       const r = rotB(b),
         lg = Math.max(r[2], r[3]) * z,
         co = Math.min(r[2], r[3]) * z
@@ -1893,9 +1918,9 @@
     return true
   }
   function cruces(p) {
-    if (p.e === CANCHA) return []
+    if (p.e === CANCHA || p.am) return []
     const z0 = cota(lp(p)) + dzP(p),
-      k = [p.f, p.m, p.x, p.y, p.g, p.w, p.ri, p.an, p.nf, z0, p.pts && p.pts.join(), JSON.stringify([p.v, p.vs, p.ce, p.gr]), p.gr && p.gr.i && p.gr.i.aj ? claI() : ""].join("|")
+      k = [p.f, p.db, p.m, p.x, p.y, p.g, p.w, p.ri, p.an, p.nf, z0, p.pts && p.pts.join(), JSON.stringify([p.v, p.vs, p.ce, p.gr]), p.gr && p.gr.i && p.gr.i.aj ? claI() : ""].join("|")
     if (memo.has(k)) return memo.get(k)
     const q = cir3(p),
       pf = perfil(p, q),
@@ -1904,7 +1929,7 @@
       n = 44,
       r = []
     for (const B in EX.b) {
-      if (SUELO.includes(B)) continue
+      if (SUELO.includes(B) || B === p.db) continue
       const cb = (cjs[B] = cjs[B] || caja(mod(B).p.flatMap((x) => x[0])))
       if (cb[0] > c || cb[2] < a || cb[1] > d || cb[3] < b) continue
       const zs = []
@@ -1975,7 +2000,7 @@
       e = est(b),
       f = $("ficha"),
       ed = modo === "ed"
-    f.innerHTML = `<div class="ti"><h2>${BI[b]}</h2><button id="fX" aria-label="Cerrar">×</button></div>${o ? (SUELO.includes(b) ? "" : `<p class="g">${n0.format(o.a)} m²</p><p class="s">${o.pr ? "en planta, según el DWG de superficies. El volumen es provisorio, con altura estimada, hasta que esté en Archicad." : "en planta, según el modelo de Archicad"}</p>`) : "<p>Todavía no está modelado en Archicad. Igual podés decidir.</p>"}${b === "SUR-ALTA" ? '<p class="s">Incluye toda la estructura de la Sur. Si se demuele, queda solo la grada baja. La cubierta y el núcleo están sin verificar.</p>' : b === "OESTE" ? '<p class="s">La platea delantera está sin verificar.</p>' : /^CODO/.test(b) ? '<p class="s">Es curvo en el modelo y poligonal en los planos.</p>' : ""}${ed ? `<p class="s">¿Qué pasa con este bloque?</p><div class="fila zt">${["q", "d", "u"].map((s) => `<button data-es="${s}" class="${e === s ? "on" : ""}">${muE(s)}${ES[s].n}</button>`).join("")}</div><div id="xm" ${e === "d" ? "" : "hidden"}><label class="s" for="xt">Motivo de la demolición (obligatorio)</label><textarea id="xt" rows="3" maxlength="400">${esc(e === "d" ? X[b].m : "")}</textarea><div class="fila"><button id="xg" class="pri">${e === "d" ? "Guardar motivo" : "Marcar para demoler"}</button></div><p id="xe" class="er" aria-live="polite"></p></div>` : `<p><b>${ES[e].n}.</b> ${e === "d" ? esc(X[b].m) : ""}</p>`}${o ? '<div class="fila"><button id="xz">Acercar</button></div>' : ""}`
+    f.innerHTML = `<div class="ti"><h2>${BI[b]}</h2><button id="fX" aria-label="Cerrar">×</button></div>${o ? (SUELO.includes(b) ? "" : `<p class="g">${n0.format(o.a)} m²</p><p class="s">${o.pr ? "en planta, según el DWG de superficies. El volumen es provisorio, con altura estimada, hasta que esté en Archicad." : o.pl ? "en planta, calcado de los CAD de superficies. Alturas a verificar." : "en planta, según el modelo de Archicad"}</p>`) : "<p>Todavía no está modelado en Archicad. Igual podés decidir.</p>"}${b === "SUR-ALTA" ? '<p class="s">Incluye toda la estructura de la Sur. Si se demuele, queda solo la grada baja. La cubierta está sin verificar.</p>' : o && o.pl ? "" : b === "OESTE" ? '<p class="s">La platea delantera está sin verificar.</p>' : /^CODO/.test(b) ? '<p class="s">Es curvo en el modelo y poligonal en los planos.</p>' : ""}${ed ? `<p class="s">¿Qué pasa con este bloque?</p><div class="fila zt">${["q", "d", "u"].map((s) => `<button data-es="${s}" class="${e === s ? "on" : ""}">${muE(s)}${ES[s].n}</button>`).join("")}</div><div id="xm" ${e === "d" ? "" : "hidden"}><label class="s" for="xt">Motivo de la demolición (obligatorio)</label><textarea id="xt" rows="3" maxlength="400">${esc(e === "d" ? X[b].m : "")}</textarea><div class="fila"><button id="xg" class="pri">${e === "d" ? "Guardar motivo" : "Marcar para demoler"}</button></div><p id="xe" class="er" aria-live="polite"></p></div>` : `<p><b>${ES[e].n}.</b> ${e === "d" ? esc(X[b].m) : ""}</p>`}${o ? '<div class="fila"><button id="xz">Acercar</button></div>' : ""}`
     $("fX").onclick = () => elegir(null)
     if ($("xz"))
       $("xz").onclick = () => {
@@ -3283,7 +3308,7 @@
       n = Math.sin((p.g * PI) / 180)
     let q
     if (p.f === "s") q = locA(p)
-    else if (p.f === "a") q = muestra(p.pts, 6)
+    else if (p.f === "a" || p.f === "g") q = muG(p, 6)
     else {
       const [a, b] = medio(p)
       q =
@@ -3609,8 +3634,8 @@
       const R = rExt(p)
       return [R - p.ri, (rad(p.an) * (p.ri + R)) / 2]
     }
-    if (p.f === "a") {
-      const m = muestra(p.pts),
+    if (p.f === "a" || p.f === "g") {
+      const m = muG(p),
         x = m.map((q) => q[0]),
         y = m.map((q) => q[1])
       return [Math.max(...x) - Math.min(...x), Math.max(...y) - Math.min(...y)]
@@ -3620,7 +3645,7 @@
   }
   function pone(p, i, v) {
     const c = p.f === "e" ? PI / 4 : 1
-    if (p.f === "a") {
+    if (p.f === "a" || p.f === "g") {
       const d = dims(p),
         k = i ? d[1] / v : v / d[0]
       p.pts = p.pts.map((q) => [q[0] * k, q[1] / k])
@@ -3631,13 +3656,14 @@
     const d = p.fm != null && p.f !== "c" ? dims(p)[p.fm] : 0
     p.m = m
     if (p.f === "a") p.pts = aM2(p.pts, m)
+    if (p.f === "g") p.pts = escala(p.pts, Math.sqrt(m / area(p.pts)))
     if (d) pone(p, p.fm, d)
   }
   const ejes = (p) => {
       const d = dims(p)
       return d[1] > d[0] + 0.005 ? [1, 0] : [0, 1]
     },
-    NM = { r: ["Largo", "Ancho"], e: ["Diámetro mayor", "Diámetro menor"], a: ["Largo total", "Ancho total"] },
+    NM = { r: ["Largo", "Ancho"], e: ["Diámetro mayor", "Diámetro menor"], a: ["Largo total", "Ancho total"], g: ["Largo total", "Ancho total"] },
     medTx = (p) => {
       if (p.ce) return `R ${n2(p.ri)} y ${n2(p.ce.r)} m, ${gr2(p.an)}°, fondo ${n2(ceD(p, -rad(p.an) / 2))} a ${n2(ceD(p, rad(p.an) / 2))} m`
       if (p.f === "s")
@@ -3839,8 +3865,10 @@
       cj = vis.map((p) => caja(cir3(p).map((q) => gV(q[0], q[1]))).map((v) => v * z))
     if (!hi && z < 0.4) return (lbH = "")
     vis.forEach((p, i) => {
-      const [a, b] = medio(p),
-        n = E[p.e].n.replace(/(\d) m\b/, "$1\u00a0m"),
+      // en una forma con hueco o en L, el texto va donde más lugar hay
+      const c9 = p.am && AM[p.am] && AM[p.am].ct,
+        [a, b] = c9 ? [c9[2] * 1.25, c9[2] * 0.95] : medio(p),
+        n = nomP(p).replace(/(\d) m\b/, "$1\u00a0m"),
         ca = Math.abs(Math.cos(((p.g + rv) * PI) / 180)),
         sa = Math.abs(Math.sin(((p.g + rv) * PI) / 180)),
         an = (a * ca + b * sa) * z * 1.62,
@@ -3854,7 +3882,7 @@
       if (p.tx) {
         dx = p.tx[0]
         dy = p.tx[1]
-      }
+      } else if (c9) [dx, dy] = ((q) => [q[0] - p.x, q[1] - p.y])(rot([p.x + c9[0], p.y + c9[1]], [p.x, p.y], p.g))
       const dn = en && (!p.tx || dentro([p.x + dx, p.y + dy], cir3(p)))
       if (dn) {
         const mm = (ls.length + 1) * fs * 1.15 < al,
@@ -3873,7 +3901,7 @@
     for (const p of af) {
       const i = p._
       delete p._
-      const ls = partes(E[p.e].n.replace(/(\d) m\b/, "$1\u00a0m"), 128, 13)
+      const ls = partes(nomP(p).replace(/(\d) m\b/, "$1\u00a0m"), 128, 13)
       ls.push(n2(p.m) + " m²" + (lp(p) !== nl ? " · " + noc(lp(p)) : ""))
       const w = Math.max(...ls.map((s) => s.length)) * 7.5 + 10,
         al = ls.length * 16 + 6,
@@ -3936,8 +3964,8 @@
       ficha()
       pinta()
     }
-  const TP = ["SECTOR", "SUB SECTOR", "FUNCIÓN", "NIVEL", "FORMA", "LARGO O DIÁMETRO (m)", "ANCHO (m)", "SUP. (m²)", "SUP. PROGRAMA (m²)", "BLOQUEADO", "VOLUMEN", "ALTO O ESPESOR (m)", "ÁNGULO (°)"],
-    filasP = () =>
+  const TP = ["SECTOR", "SUB SECTOR", "FUNCIÓN", "NIVEL", "FORMA", "LARGO O DIÁMETRO (m)", "ANCHO (m)", "SUP. (m²)", "SUP. PROGRAMA (m²)", "BLOQUEADO", "VOLUMEN", "ALTO O ESPESOR (m)", "ÁNGULO (°)"]
+  let filasP = () =>
       PR.p.flatMap((s) =>
         uds(s).flatMap((u) =>
           P.filter((p) => E[p.e].u === u).map((p) => {
@@ -3960,6 +3988,17 @@
           }),
         ),
       )
+  {
+    // en el Excel: el nombre del ambiente calcado y, al final, lo que no tiene lugar en el programa
+    const f0 = filasP
+    filasP = () => [
+      ...f0(),
+      ...P.filter((p) => E[p.e].sx).map((p) => {
+        const d = dims(p).sort((a, b) => b - a)
+        return ["Existente sin lugar en el programa", p.e, nomP(p), nom(lp(p)), FO[p.f], r2(d[0]), r2(d[1]), p.m, 0, "Sí", VN[vlm(p).t], vlm(p).h, ""]
+      }),
+    ]
+  }
   $("ban").addEventListener("click", (e) => {
     const b = e.target.closest("button")
     if (!b || pest !== "T") return
@@ -3970,7 +4009,7 @@
     }
   })
   // ===== bloqueo general
-  const quieta = (p) => UI.fj || !!p.lk
+  const quieta = (p) => UI.fj || !!p.lk || !!p.am
   function pintaFj() {
     const b = $("bF")
     b.classList.toggle("on", UI.fj)
@@ -4001,6 +4040,7 @@
       c: '<circle cx="17" cy="12" r="8"/>',
       e: '<ellipse cx="17" cy="12" rx="13" ry="7"/>',
       r: '<path d="M4 5h26v14H4z"/>',
+      g: '<path d="M4 19V8l9-4 5 5h12v10z"/>',
       a: '<path d="M7 8c4-6 9-1 14-3s10 4 7 9-8 4-12 5S2 16 7 8z"/>',
     },
     IV = { r: '<path d="M5 6h24v12H5z"/>', l: '<path d="M4 16L30 4v4L4 20z"/>', c: '<path d="M5 20v-6L29 4v16z"/>' },
@@ -4139,7 +4179,7 @@
         "pl",
         "Planta",
         FO[p.f] + ", " + medTx(p),
-        `<div class="cas" role="group" aria-label="Forma">${["c", "e", "r", "s", "a"].map((k) => carta("f", k, FO[k], ICF[k], p.f === k)).join("")}</div>${medidas(p)}${p.f === "a" ? `<div class="fila"><button id="fN" ${p.pts.length > 15 ? "disabled" : ""}>Agregar nudo</button><button id="fM" ${p.pts.length < 5 ? "disabled" : ""}>Sacar nudo</button></div>` : ""}`,
+        `<div class="cas" role="group" aria-label="Forma">${["c", "e", "r", "s", "a", ...(p.f === "g" ? ["g"] : [])].map((k) => carta("f", k, FO[k], ICF[k], p.f === k)).join("")}</div>${medidas(p)}${p.f === "a" || p.f === "g" ? `<div class="fila"><button id="fN" ${p.pts.length > (p.f === "g" ? 80 : 15) ? "disabled" : ""}>Agregar nudo</button><button id="fM" ${p.pts.length < 5 ? "disabled" : ""}>Sacar nudo</button></div>` : ""}`,
       ) +
       (!o.f && o.u.f.length > 1
         ? acc(
@@ -4365,10 +4405,12 @@
     },
     enEst = (p) => {
       const g = (e) => (PLZ1.e[e] ? PLZ1.e[e].g === 1 : !E[e].f && E[e].u.f.some((f) => g(f[2])))
-      return g(p.e)
+      return p.am ? !!PLZ1.e[p.fu] && PLZ1.e[p.fu].g === 1 : g(p.e)
     }
   // por los m² por lugar del programa
   function pubM(p) {
+    // en lo calcado cuentan solo las gradas, no los baños ni pasillos del mismo subsector
+    if (p.am) return PLZ1.e[p.fu] ? Math.round((p.m * PLZ1.e[p.fu].n) / E[p.fu].m) : 0
     return pide(p.e) ? Math.round((p.m * pide(p.e)) / E[p.e].m) : 0
   }
   // el que vale: contado en las filas si la grada las tiene; si no, el del programa
@@ -4380,7 +4422,7 @@
     return pubM(p)
   }
   function pubTx(p) {
-    if (!pide(p.e)) return ""
+    if (!pide(p.e) || (p.am && !PLZ1.e[p.fu])) return ""
     if (p.gr && tbF(p)) return `<p class="pub1"><b>${n0.format(pubN(p))}</b> personas, contadas en las filas<small>Por los ${n2(E[p.e].m / pide(p.e))} m² por lugar del programa serían ${n0.format(pubM(p))}.</small></p>`
     return `<p class="pub1"><b>${n0.format(pubN(p))}</b> personas<small>${n2(E[p.e].m / pide(p.e))} m² por lugar, según el programa</small></p>`
   }
@@ -4521,9 +4563,19 @@
             dg = P.reduce((a, p) => a + (p.gr && tbCi(p.e) === e ? tbDesc(p) : 0), 0)
           if (dg > 0.05) h += `<tr class="dg"><td colspan="${c3}">${esc(E[e].n)}<small>Vomitorios y pasillos, dentro de las gradas</small></td><td class="nu">${n2(dg)}</td></tr>`
           pe.forEach((p, i) => {
-            h += `<tr class="${sel === p.k || ms.has(p.k) ? "se" : ""}"><td><button data-pk="${p.k}">${chip(e)}<span>${esc(E[e].n)}${pe.length > 1 ? ` <em>${i + 1} de ${pe.length}</em>` : ""}${p.lk ? " " + CAN(1) : ""}</span></button></td><td>${noc(lp(p))}</td>${me ? `<td class="me">${medTx(p).replace(/ m$/, "")}</td>` : ""}<td class="nu"><input data-m2="${p.k}" inputmode="decimal" aria-label="Metros cuadrados de ${esc(E[e].n)}" value="${n2(p.m)}">${pe.length === 1 && queda(e) > 0.005 ? `<small>de ${n2(E[e].m)}</small>` : ""}</td></tr>`
+            h += `<tr class="${sel === p.k || ms.has(p.k) ? "se" : ""}"><td><button data-pk="${p.k}">${chip(e)}<span>${esc(nomP(p))}${pe.length > 1 && !p.am ? ` <em>${i + 1} de ${pe.length}</em>` : ""}${p.lk ? " " + CAN(1) : ""}</span></button></td><td>${noc(lp(p))}</td>${me ? `<td class="me">${medTx(p).replace(/ m$/, "")}</td>` : ""}<td class="nu"><input data-m2="${p.k}" inputmode="decimal" aria-label="Metros cuadrados de ${esc(E[e].n)}" value="${n2(p.m)}">${pe.length === 1 && queda(e) > 0.005 ? `<small>de ${n2(E[e].m)}</small>` : ""}</td></tr>`
           })
         }
+      }
+    }
+    const sx9 = P.filter((p) => E[p.e].sx)
+    if (sx9.length) {
+      h += `<tr class="ts"><th scope="row" colspan="${c3}">Existente sin lugar en el programa</th><td class="nu">${n2(sx9.reduce((a, p) => a + p.m, 0))}<small>aparte</small></td></tr>`
+      for (const e of SXE) {
+        const l = sx9.filter((p) => p.e === e)
+        if (!l.length) continue
+        h += `<tr class="tu"><th scope="row" colspan="${c3}">${esc(e)}</th><td class="nu">${n2(l.reduce((a, p) => a + p.m, 0))}</td></tr>`
+        for (const p of l) h += `<tr class="${sel === p.k ? "se" : ""}"><td><button data-pk="${p.k}">${chip(e)}<span>${esc(nomP(p))}</span></button></td><td>${noc(lp(p))}</td>${me ? `<td class="me">${medTx(p).replace(/ m$/, "")}</td>` : ""}<td class="nu">${n2(p.m)}</td></tr>`
       }
     }
     $("ban").innerHTML =
@@ -4812,6 +4864,7 @@
     },
     enNivel = (b, l) => {
       if (SUELO.includes(b)) return l === 0
+      if (mod(b).pl) return !!mod(b).pl[l]
       const [a, c] = alturaB(b),
         y = cota(l),
         t = l < N[1] ? cota(l + 1) : 1e9
@@ -4865,21 +4918,21 @@
     if (Object.keys(rc).length) o.RC = rc
     const mal = new Set()
     // si uno juntó o separó un sector y el otro tocó sus partes, ese sector queda como en la base
-    const mS = new Set(o.P.filter((p) => !vale(p, o.AB) && (E[p.e].se || o.AB.includes(E[p.e].u.s.id))).map((p) => E[p.e].u.s))
+    const mS = new Set(o.P.filter((p) => !p.am && !vale(p, o.AB) && (E[p.e].se || o.AB.includes(E[p.e].u.s.id))).map((p) => E[p.e].u.s))
     for (const s of mS) {
       const ids = [s.id, ...s.u.map((u) => u.id)]
       o.AB = [...o.AB.filter((x) => !ids.includes(x)), ...r.AB.filter((x) => ids.includes(x))]
-      o.P = [...o.P.filter((p) => E[p.e].u.s !== s), ...r.P.filter((p) => E[p.e].u.s === s)]
+      o.P = [...o.P.filter((p) => E[p.e].u.s !== s || p.am), ...r.P.filter((p) => E[p.e].u.s === s && !p.am)]
     }
     for (const p of o.P) {
       const u = E[p.e].u.id
-      if (!vale(p, o.AB)) mal.add(u)
+      if (!p.am && !vale(p, o.AB)) mal.add(u)
     }
     for (const u of mal) {
       const ab = r.AB.includes(u)
       o.AB = o.AB.filter((x) => x !== u)
       if (ab) o.AB.push(u)
-      o.P = o.P.filter((p) => E[p.e].u.id !== u || !!E[p.e].f === ab)
+      o.P = o.P.filter((p) => p.am || E[p.e].u.id !== u || !!E[p.e].f === ab)
     }
     // los niveles que usa alguien tienen que existir
     const lv = o.P.map((p) => p.l || 0)
@@ -5442,7 +5495,7 @@
   })
   const masa0 = (s) => {
       try {
-        return JSON.parse(s).P.reduce((a, p) => a + p.m, 0)
+        return JSON.parse(s).P.reduce((a, p) => a + (SXE.includes(p.e) ? 0 : p.m), 0)
       } catch (e) {
         return 0
       }
@@ -7578,7 +7631,7 @@
         for (const v of tbVo(p)) pol(pre(l) + "_VOMITORIOS", "#ffffff", [...tr(v.t0, v.t1, v.s0), ...tr(v.t0, v.t1, v.s1).reverse()], { f: 1 })
       }
       if (im && es !== "M") continue
-      tx(pre(l) + "_TEXTOS", "#222222", [p.x, p.y - h * 0.2], E[p.e].n, h)
+      tx(pre(l) + "_TEXTOS", "#222222", [p.x, p.y - h * 0.2], nomP(p), h)
       tx(pre(l) + "_TEXTOS", "#222222", [p.x, p.y + h * 1.3], n2(p.m) + " m²", h * 0.8)
     }
     for (const y of Y) {
@@ -8695,7 +8748,7 @@
   }
   const r4 = (v) => +v.toFixed(4),
     AVF = { fija: "Esa medida está fija. Soltala en Planta para cambiarla.", m2: "No quedan más m² de este espacio en la mesa auxiliar.", forma: "Con estos m² y las medidas fijas no se puede." }
-  const todoFijo = (p) => (p.f === "s" ? (p.fs || "").length === 3 : p.fm === 2)
+  const todoFijo = (p) => (p.am ? true : p.f === "s" ? (p.fs || "").length === 3 : p.fm === 2)
   // ===== estirar desde un borde o una esquina: el punto de referencia queda quieto
   const pvL = (p) => {
     if (p.pv) return p.pv
@@ -8734,7 +8787,7 @@
         if (p.fm === 1 - i) {
           const o = dims(p)[1 - i],
             m0 = p.m,
-            c = p.f === "a" ? p.m / dims(p)[0] / dims(p)[1] : p.f === "e" ? PI / 4 : 1,
+            c = p.f === "a" || p.f === "g" ? p.m / dims(p)[0] / dims(p)[1] : p.f === "e" ? PI / 4 : 1,
             t = m0 + LIB
           let m = r4(c * v * o)
           if (m > t + 0.005) {
@@ -8742,7 +8795,7 @@
             r = "m2"
           }
           m = Math.max(0.1, m)
-          if (p.f === "a") {
+          if (p.f === "a" || p.f === "g") {
             p.m = m
             const d = dims(p)
             p.pts = p.pts.map((q) => (i ? [q[0], (q[1] * (m / c / o)) / d[1]] : [(q[0] * (m / c / o)) / d[0], q[1]]))
@@ -8869,6 +8922,15 @@
   }
   const nudo0 = nudo
   nudo = function (p, i, x, y) {
+    // en el polígono, mover un nudo cambia los m²
+    if (p.f === "g") {
+      const q = p.pts.map((u) => [...u])
+      q[i] = [x, y]
+      if (cruza(q) || area(q) < 0.5) return
+      p.pts = q
+      p.m = r2(area(q))
+      return
+    }
     if (p.fm === 2) return
     const d = p.fm != null ? dims(p)[p.fm] : 0
     nudo0(p, i, x, y)
@@ -9815,7 +9877,7 @@
         }
       }
     for (const p of P)
-      if (!s.has(p.k) && lp(p) === nl && p.f !== "c" && p.f !== "a") {
+      if (!s.has(p.k) && lp(p) === nl && p.f !== "c" && p.f !== "a" && !(p.am && p.m < 20)) {
         if (p.f === "s") {
           const C = cenA(p),
             R = rExt(p)
@@ -9832,7 +9894,7 @@
               60,
             )
           }
-        } else if (p.f === "r") add(cir3(p), E[p.e].n, 0, 60, 1)
+        } else if (p.f === "r" || p.f === "g") add(cir3(p), nomP(p), 0, 60, 1)
         else {
           const [a] = medio(p)
           add([rot([p.x - a, p.y], [p.x, p.y], p.g), rot([p.x + a, p.y], [p.x, p.y], p.g)], E[p.e].n, 0, 60)
@@ -12714,6 +12776,7 @@
   pintQ()
   // ===== asignación: una superficie puede pasar a otro espacio del programa. Resta del que tenía y suma en el nuevo
   const opcAs = (e, todos) =>
+    (e && E[e] && E[e].sx ? `<option value="${e}" selected>${esc(e)} (actual)</option>` : "") +
     PR.p
       .map((s) => {
         const l = uds(s).flatMap((u) => (abierto(u.id) ? u.f.map((f) => f[2]) : [u.id])).filter((x) => x !== CANCHA)
@@ -13079,7 +13142,7 @@
     if (rcE[b]) return rcE[b]
     const o = [],
       ej = [G.cancha[4]]
-    for (const x of mod(b).p)
+    for (const x of mod(b).pl ? Object.values(mod(b).pl).flat() : mod(b).p)
       for (const t of x)
         for (let i = 0; i < t.length; i++) {
           const a = t[i],
@@ -13087,6 +13150,8 @@
             L = lar(pt2(a, c))
           if (L > 0.6) o.push({ a, c, L, q: [a, c] })
         }
+    // calcado de los CAD: los bordes ya son exactos
+    if (mod(b).pl) return (rcE[b] = o)
     for (const l of [...o].sort((x, y) => y.L - x.L)) {
       const an = (Math.atan2(l.c[1] - l.a[1], l.c[0] - l.a[0]) * 180) / PI,
         tol = Math.min(3, (Math.atan(0.142 / l.L) * 180) / PI)
@@ -17785,14 +17850,15 @@
       if (+v.tx)
         for (const p of [...P].filter((p) => lp(p) === d.l).sort((a, b) => b.m - a.m)) {
           const q = cir3(p).map(X),
-            c = X([p.x, p.y]),
-            b = caja(q),
-            w = p.f === "r" ? Math.max(...dims(p)) * s : b[2] - b[0],
-            h = p.f === "r" ? Math.min(...dims(p)) * s : b[3] - b[1],
-            t = [E[p.e].n, ...(+v.tx > 1 ? [n2(p.m) + " m²"] : []), ...(+v.tx > 2 && pide(p.e) ? [n0.format(pubN(p)) + " personas"] : [])],
+            c9 = p.am && AM[p.am] && AM[p.am].ct,
+            c = X(c9 ? rot([p.x + c9[0], p.y + c9[1]], [p.x, p.y], p.g) : [p.x, p.y]),
+            b = c9 ? [0, 0, c9[2] * 2.6 * s, c9[2] * 1.5 * s] : caja(q),
+            w = (p.f === "r" || (p.am && !c9)) ? Math.max(...dims(p)) * s : b[2] - b[0],
+            h = (p.f === "r" || (p.am && !c9)) ? Math.min(...dims(p)) * s : b[3] - b[1],
+            t = [nomP(p), ...(+v.tx > 1 ? [n2(p.m) + " m²"] : []), ...(+v.tx > 2 && pide(p.e) && pubN(p) ? [n0.format(pubN(p)) + " personas"] : [])],
             nf9 = v.fi && p.gr && tbF(p)
           let g = 0
-          if (p.f === "r") {
+          if (p.f === "r" || (p.am && !c9)) {
             const D = dims(p)
             g = p.g + r + (D[1] > D[0] ? 90 : 0)
             g = ((((g + 90) % 180) + 180) % 180) - 90
@@ -18750,6 +18816,314 @@
         cierraLm()
       }
     }, true)
+  }
+  // ===== lo existente, ambiente por ambiente, calcado de los CAD de superficies (dato "ambientes")
+  // p.am: ambiente del que sale la pieza; su contorno no se guarda en la alternativa. p.fu: a qué espacio se asignó
+  const AML = (() => {
+      try {
+        return JSON.parse((WEB && window.CAU_DATOS.ambientes) || "{}").a || []
+      } catch (e) {
+        return []
+      }
+    })(),
+    parE = (r) => {
+      const o = []
+      for (let i = 0; i < r.length; i += 2) o.push([r[i], r[i + 1]])
+      return o
+    }
+  for (const a of AML) {
+    AM[a.i] = a
+    a.q = parE(a.q)
+    if (a.h) a.h = a.h.map(parE)
+    if (a.e) a.e = a.e.map(([r, z0, z1]) => [parE(r), z0, z1])
+  }
+  const amB = (b) => AML.filter((a) => a.b === b && a.f !== CANCHA),
+    yaE = (b) => P.filter((p) => p.am && AM[p.am] && AM[p.am].b === b),
+    nuE = (b) => {
+      const s = new Set(P.map((p) => p.am))
+      return amB(b).filter((a) => !s.has(a.i))
+    },
+    // en qué división está hoy el espacio: función, subsector o sector entero
+    divE = (f) => {
+      const e = E[f]
+      if (!e || e.sx) return f
+      const l = [f, e.u.id, e.u.s.id].find((x) => E[x] && vale({ e: x }, AB))
+      return l || (e.u.f && e.u.f[0] ? e.u.f[0][2] : f)
+    },
+    sumE = (l) => l.reduce((a, x) => a + x.m, 0)
+  normE = () => {
+    for (const p of P)
+      if (p.am) {
+        if (!E[p.fu]) p.fu = E[p.e] ? p.e : SXE[3]
+        if (!E[p.e] || !vale(p, AB)) p.e = divE(p.fu)
+        // se cambió la asignación a mano: queda la elegida
+        else if (p.e !== divE(p.fu)) p.fu = p.e
+      }
+  }
+  function traeE(bs) {
+    const l = bs.flatMap(nuE)
+    if (!l.length) return
+    marca()
+    for (const a of l) {
+      const e = E[a.f]
+      if (!e || e.sx) continue
+      const u = e.u
+      if (e.f && !junto(u.s) && !AB.includes(u.id) && !P.some((p) => p.e === u.id && !p.am)) AB = [...AB, u.id]
+    }
+    const lv = l.map((a) => a.l)
+    while (N[0] > Math.min(...lv)) N[0]--
+    while (N[1] < Math.max(...lv)) N[1]++
+    for (const a of l) {
+      const f = E[a.f] ? a.f : SXE[3],
+        z = a.e ? [Math.min(...a.e.map((x) => x[1])), Math.max(...a.e.map((x) => x[2]))] : a.a
+      P.push({ k: seq++, e: divE(f), m: a.m, f: "g", x: a.x, y: a.y, g: a.g, w: 1, l: a.l, dz: +(a.z - cota(a.l)).toFixed(3), v: { t: "r", h: +(z[1] - z[0]).toFixed(3) }, am: a.i, fu: f })
+    }
+    if (bs.includes("CAMPO") && !P.some((p) => p.e === CANCHA)) {
+      const c = G.cancha
+      P.push({ k: seq++, e: CANCHA, m: E[CANCHA].m, f: "r", x: c[0], y: c[1], g: c[4], w: c[2] / c[3], l: 0, lk: 1 })
+    }
+    for (const b of bs) if (est(b) !== "q") X[b] = { s: "q" }
+    sel = si = pa = nodo = null
+    ms.clear()
+    cambio()
+    if (!$("ficha").hidden) ficha()
+    avisar(`${l.length} ambientes en la mesa: ${n0.format(sumE(l))} m².`)
+  }
+  function sacaE(bs, mu) {
+    const s = new Set(bs),
+      l = P.filter((p) => p.am && AM[p.am] && s.has(AM[p.am].b))
+    if (!l.length) return
+    if (!mu) marca()
+    P = P.filter((p) => !l.includes(p))
+    sel = null
+    cambio()
+    if (!$("ficha").hidden) ficha()
+    avisar(`${l.length} ambientes salieron de la mesa: ${n0.format(sumE(l))} m².`)
+  }
+  const cuE = (n) => n + (n === 1 ? " ambiente" : " ambientes")
+  // resumen antes de traer: por nivel, a qué espacio va, y qué no tiene lugar en el programa
+  function resE(b) {
+    const l = amB(b)
+    if (!l.length) return ""
+    const nu = nuE(b),
+      ya = yaE(b),
+      nv = {},
+      fu = {}
+    for (const a of l) {
+      nv[a.l] = (nv[a.l] || 0) + a.m
+      fu[a.f] = (fu[a.f] || 0) + a.m
+    }
+    const F = Object.entries(fu).sort((x, y) => y[1] - x[1]),
+      pr = F.filter(([f]) => E[f] && !E[f].sx),
+      sp = F.filter(([f]) => !E[f] || E[f].sx),
+      pu = (f) => P.reduce((a, p) => a + (!p.am && (p.e === f || p.e === E[f].u.id || p.e === E[f].u.s.id) ? p.m : 0), 0),
+      otr = pr.filter(([f]) => pu(f) > 0.5),
+      dt = l.filter((a) => a.mt)
+    return `<div class="exT"><h3>Al programa</h3><p class="s">${cuE(l.length)}, ${n2(sumE(l))} m²: ${Object.keys(nv)
+      .sort((x, y) => x - y)
+      .map((k) => nom(+k) + " " + n0.format(nv[k]))
+      .join(", ")}.</p><details><summary>A dónde va cada m²</summary><table class="exD">${pr.map(([f, m]) => `<tr><td>${esc(E[f].n)}<small>${esc(E[f].u.s.n)}</small></td><td>${n2(m)}<small>de ${n2(E[f].m)}</small></td></tr>`).join("")}${sp.map(([f, m]) => `<tr class="sp"><td>${esc((E[f] || E[SXE[3]]).n)}<small>Sin lugar en el programa: se suma aparte</small></td><td>${n2(m)}</td></tr>`).join("")}</table></details>${
+      dt.length
+        ? `<details><summary>${dt.length} con m² distintos al texto del CAD</summary><table class="exD">${dt.map((a) => `<tr><td>${esc(a.n)}<small>${nom(a.l)}</small></td><td>${n2(a.m)}<small>el texto dice ${n2(a.mt)}</small></td></tr>`).join("")}</table><p class="s">Vale el contorno dibujado.</p></details>`
+        : ""
+    }${nu.length && otr.length ? `<p class="s">Ya pusiste masas de ${esc(otr.slice(0, 3).map(([f]) => E[f].n).join(", "))}${otr.length > 3 ? ` y ${otr.length - 3} más` : ""}. Traer lo existente se suma a eso.</p>` : ""}<div class="fila">${nu.length ? `<button id="exA" class="pri">${ya.length ? `Traer los ${nu.length} que faltan` : "Traer al programa"}</button>` : ""}${ya.length ? `<button id="exS">Devolver ${ya.length === l.length ? "todo" : ya.length}</button>` : ""}</div></div>`
+  }
+  const fichaX9 = fichaX
+  fichaX = function () {
+    fichaX9()
+    const b = xb
+    if (!b || modo !== "ed") return
+    const d = document.createElement("div")
+    d.innerHTML = resE(b)
+    $("ficha").append(d)
+    if ($("exA"))
+      $("exA").onclick = async () => {
+        if (est(b) === "d" && !(await preguntar(`¿Traer ${BI[b]}?`, "Está marcado para demoler. Si lo traés, pasa a “Queda”.", "Traer"))) return
+        traeE([b])
+      }
+    if ($("exS")) $("exS").onclick = () => sacaE([b])
+    const g = $("xg") && $("xg").onclick
+    if (g && yaE(b).length)
+      $("xg").onclick = async () => {
+        g()
+        if (est(b) === "d" && (await preguntar(`¿Sacar ${BI[b]} de la mesa?`, `Hay ${cuE(yaE(b).length)} de este bloque asignados al programa. Si se demuele, esos m² vuelven a la mesa auxiliar.`, "Sacar"))) sacaE([b])
+      }
+  }
+  const panelX9 = panelX
+  panelX = function () {
+    panelX9()
+    if (modo !== "ed") return
+    const d = document.createElement("div")
+    d.className = "ent exP"
+    if (!AML.length) {
+      if (!WEB) return
+      d.innerHTML = '<h3>Lo existente, calcado de los CAD</h3><p class="s">Falta cargar el archivo datos-existente.json. Se hace una sola vez y sirve para los dos.</p><button id="exC" class="pri">Cargar el archivo</button><input type="file" id="exF" accept=".json" hidden>'
+      $("ban").prepend(d)
+      $("exC").onclick = () => $("exF").click()
+      $("exF").onchange = async (e) => {
+        try {
+          const j = JSON.parse(await e.target.files[0].text()).datos
+          if (!j || !j.ambientes || !j.existente || !JSON.parse(j.ambientes).a.length || !JSON.parse(j.existente).b.IPEI) throw 0
+          $("exC").disabled = true
+          $("exC").textContent = "Cargando…"
+          for (const k of ["ambientes", "existente"]) await WEB.nube.cargaDato(k, j[k])
+          guardaAct()
+          setTimeout(() => location.reload(), 1200)
+        } catch (x) {
+          avisar("No se pudo cargar. Tiene que ser datos-existente.json.")
+          $("exC").disabled = false
+          $("exC").textContent = "Cargar el archivo"
+        }
+      }
+      return
+    }
+    const q = Object.keys(BI).filter((b) => est(b) === "q" && nuE(b).length),
+      y = Object.keys(BI).filter((b) => yaE(b).length)
+    d.innerHTML = `<h3>Lo que queda, al programa</h3>${y.length ? `<p class="s">En la mesa: ${esc(y.map((b) => BI[b]).join(", "))}. ${n0.format(sumE(y.flatMap(yaE)))} m².</p>` : ""}${q.length ? `<button id="exQ" class="pri">Traer ${q.length === 1 ? esc(BI[q[0]]) : "los " + q.length + " bloques que quedan"}</button>` : `<p class="s">${y.length ? "Todo lo que marcaste como “Queda” ya está en la mesa." : "Marcá qué bloques quedan y traelos de una vez, calcados de los CAD."}</p>`}`
+    $("ban").prepend(d)
+    if ($("exQ"))
+      $("exQ").onclick = async () => {
+        const l = q.flatMap(nuE)
+        if (await preguntar("¿Traer lo que queda?", `${q.map((b) => BI[b]).join(", ")}: ${cuE(l.length)}, ${n0.format(sumE(l))} m². Entran en su lugar y se descuentan de la mesa auxiliar. Lo podés deshacer.`, "Traer")) traeE(q)
+      }
+  }
+  // ficha de un ambiente: no se mueve ni se deforma
+  function fichaE(p) {
+    const a = AM[p.am] || { n: "Ambiente", b: "", q: [] },
+      f = $("ficha"),
+      o = E[p.e],
+      ed = modo === "ed"
+    f.innerHTML = `<div class="ti"><h2>${esc(nomP(p))}</h2><button id="fX" aria-label="Cerrar">×</button></div><p class="s">Existente${a.b ? ", " + esc(BI[a.b]) : ""}. ${nom(lp(p))}.</p><p class="g">${n2(p.m)} m²</p>${a.mt ? `<p class="s">El texto del CAD dice ${n2(a.mt)} m². Vale el contorno.</p>` : ""}<div>${pubTx(p)}</div><p class="s">${o.sx ? "Sin lugar en el programa: se suma aparte." : `Cuenta para ${esc(o.n)}: ${n0.format(puesto(p.e))} de ${n0.format(o.m)} m².`}</p>${
+      ed
+        ? acc("as", "Asignación", esc(o.n), panelAs(p)) +
+          `<div class="fila"><button id="exZ">Acercar</button><button id="exB">Ver ${esc(BI[a.b] || "bloque")}</button></div><div class="fila"><button id="exD">Adaptar</button><button id="exV">Devolver</button></div><p class="s">Está calcado y fijo. Adaptar lo convierte en una masa que podés mover, estirar y editar por sus nudos.</p>`
+        : ""
+    }`
+    $("fX").onclick = () => elegir(null)
+    if (!ed) return
+    $("ficha").querySelectorAll("[data-ac]").forEach((b) => (b.onclick = () => ((ab = ab === b.dataset.ac ? null : b.dataset.ac), ficha())))
+    if ($("fAs")) $("fAs").onchange = (e) => reasigna([p.k], e.target.value)
+    $("exZ").onclick = () => acercarP(p)
+    $("exB").onclick = () => elegirS("x" + a.b)
+    $("exV").onclick = () => {
+      marca()
+      devolver(p)
+    }
+    $("exD").onclick = () => adaptaE(p)
+  }
+  function adaptaE(p) {
+    const a = AM[p.am]
+    if (!a) return
+    marca()
+    p.pts = a.q.map((q) => [...q])
+    p.de = a.n
+    p.db = a.b
+    if (a.e && a.e.length > 2) {
+      // grada: losa con la pendiente media, apoyada en la primera fila
+      const s = [...a.e].sort((x, y) => x[2] - y[2]),
+        ce = (r) => r.reduce((t, q) => [t[0] + q[0] / r.length, t[1] + q[1] / r.length], [0, 0]),
+        z = s.map((x) => x[2]),
+        b = ce(s.filter((x) => x[2] <= z[0] + 0.01).flatMap((x) => x[0])),
+        c = ce(s.filter((x) => x[2] >= z[z.length - 1] - 0.01).flatMap((x) => x[0])),
+        L = Math.hypot(c[0] - b[0], c[1] - b[1]) || 1
+      p.v = { t: "l", j: 1, h: 0.3, a: +((Math.atan2(z[z.length - 1] - z[0], L) * 180) / PI).toFixed(2), d: +((Math.atan2(c[1] - b[1], c[0] - b[0]) * 180) / PI).toFixed(2) }
+      p.dz = +(a.z + z[0] - cota(lp(p))).toFixed(3)
+    } else {
+      const y = a.a || [a.e[0][1], a.e[0][2]]
+      p.v = { t: "r", h: +(y[1] - y[0]).toFixed(3) }
+      p.dz = +(a.z + y[0] - cota(lp(p))).toFixed(3)
+    }
+    delete p.am
+    delete p.fu
+    cambio()
+    ficha()
+    avisar("Ahora es una masa editable. Lo existente sigue abajo, en su bloque.")
+  }
+  const ficha9 = ficha
+  ficha = function () {
+    const p = typeof sel === "number" && !ms.size && !si && !pa && !xb ? pz(sel) : null
+    if (!p || !p.am) return ficha9()
+    document.body.classList.remove("fe")
+    $("ficha").hidden = false
+    document.body.classList.add("fi")
+    document.body.classList.toggle("fd", !"AT".includes(pest))
+    fichaE(p)
+  }
+  // volumen: un prisma, o una fila por escalón
+  const enRe = (a, m, p) => {
+      const q = rot(m, [p.x, p.y], -p.g)
+      return [q[0] - p.x, q[1] - p.y]
+    },
+    perfil9 = perfil
+  perfil = function (p, q) {
+    const a = p.am && AM[p.am]
+    if (!a) return perfil9(p, q)
+    const v = vlm(p)
+    if (!a.e) return { v, L: 0, s: 0, mn: a.a[0], lo: () => a.a[0], hi: () => a.a[1], a: a.a[1], b: a.a[1] }
+    const mn = Math.min(...a.e.map((x) => x[1])),
+      mx = Math.max(...a.e.map((x) => x[2])),
+      en = (m, n) => {
+        const u = enRe(a, [m, n], p)
+        return a.e.find((x) => dentro(u, x[0]))
+      }
+    return { v, L: 0, s: 0, mn, lo: (m, n) => (en(m, n) || [0, mn])[1], hi: (m, n) => (en(m, n) || [0, 0, mx])[2], a: mx, b: mx }
+  }
+  const geoE = {}
+  function baseE(p, a) {
+    if (geoE[a.i]) return geoE[a.i]
+    const c = Math.cos(rad(a.g)),
+      n = Math.sin(rad(a.g)),
+      w = (q) => [a.x + q[0] * c - q[1] * n, a.y + q[0] * n + q[1] * c],
+      v = [],
+      l = [],
+      an = (r, y) => r.forEach((q, i) => { const k = r[(i + 1) % r.length]; l.push(q[0], y, q[1], k[0], y, k[1]) }),
+      pieza = (rs, z0, z1) => {
+        const s = new T.Shape(rs[0].map((q) => new T.Vector2(q[0], q[1])))
+        for (const h of rs.slice(1)) s.holes.push(new T.Path(h.map((q) => new T.Vector2(q[0], q[1]))))
+        const g = new T.ExtrudeGeometry(s, { depth: 1, bevelEnabled: false }),
+          k = g.index ? g.toNonIndexed() : g,
+          o = k.attributes.position
+        for (let i = 0; i < o.count; i++) v.push(o.getX(i), o.getZ(i) > 0.5 ? z1 : z0, o.getY(i))
+        g.dispose()
+      }
+    if (a.e)
+      for (const [r, z0, z1] of a.e) {
+        const q = r.map(w)
+        pieza([q], z0, z1)
+        an(q, z1)
+      }
+    else {
+      const rs = (a.h || [a.q]).map((r) => r.map(w))
+      pieza(rs, a.a[0], a.a[1])
+      for (const r of rs) {
+        an(r, a.a[1])
+        an(r, a.a[0])
+        if (a.a[1] - a.a[0] > 0.5 && r.length < 24) r.forEach((q) => l.push(q[0], a.a[0], q[1], q[0], a.a[1], q[1]))
+      }
+    }
+    return (geoE[a.i] = { v: new Float32Array(v), l: new Float32Array(l) })
+  }
+  const masa9 = masa
+  masa = function (p, y, col, op, d, on) {
+    const a = p.am && AM[p.am]
+    if (!a) return masa9(p, y, col, op, d, on)
+    const b = baseE(p, a),
+      sube = (u) => {
+        const r = new Float32Array(u)
+        for (let i = 1; i < r.length; i += 3) r[i] += y
+        return new T.BufferAttribute(r, 3)
+      },
+      g = new T.BufferGeometry(),
+      c = new T.Color(col).multiplyScalar(K3(0.76, 0.9))
+    g.setAttribute("position", sube(b.v))
+    g.computeVertexNormals()
+    const m = new T.Mesh(g, new T.MeshLambertMaterial({ color: c, emissive: c.clone().multiplyScalar(0.28), transparent: true, opacity: op, side: T.DoubleSide, depthWrite: !!on }))
+    m.renderOrder = on ? -1 : 0
+    m.userData = d
+    gr.add(m)
+    const e = new T.BufferGeometry()
+    e.setAttribute("position", sube(b.l))
+    gr.add(new T.LineSegments(e, new T.LineBasicMaterial({ color: on ? K3("#ffffff", "#141418") : col, transparent: true, opacity: on ? 1 : Math.min(1, op * 1.5) })))
   }
   // ===== vista de cada uno: capas, nivel, encuadre y cámara. Se guarda por alternativa y por usuario
   // (dato "vista:<alternativa>:<usuario>"), fuera de la alternativa: no la modifica ni cuenta como cambio
