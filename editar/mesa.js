@@ -8323,13 +8323,16 @@
       if (!pan(es.flatMap((e) => [[e[0], b3.min.y], [e[0], b3.max.y]]))) continue
       const g = new T.EdgesGeometry(m.geometry, 25),
         a = g.attributes.position,
-        [LA, col] = ent2(c)
+        [LA, col0] = ent2(c),
+        sE = sinEs(m.userData),
+        col = mq && UI.es ? (/DEMOLER/.test(LA) ? "#f08a90" : lnE()) : col0
       for (let i = 0; i < a.count; i += 2) {
         const q = [0, 1].map((j) => {
             A3.fromBufferAttribute(a, i + j).applyMatrix4(m.matrixWorld)
             const [u, w] = aCU(P0, A3.x, A3.z)
             return [u, A3.y, w]
           }),
+          pE = sE && sE(q[0][1], q[1][1]),
           D = [0, 1, 2].map((j) => q[1][j] - q[0][j])
         let t0 = 0,
           t1 = 1
@@ -8343,7 +8346,7 @@
             if (v < 0) t1 = -1
           } else if (d > 0) t0 = Math.max(t0, -v / d)
           else t1 = Math.min(t1, -v / d)
-        if (t1 <= t0) continue
+        if (t1 <= t0 || pE) continue
         const at = (t) => [q[0][0] + D[0] * t, q[0][1] + D[1] * t, q[0][2] + D[2] * t],
           LL = Math.hypot(D[0], D[1]) * (t1 - t0)
         if (LL < 0.02) continue
@@ -8367,7 +8370,16 @@
     // lo cortado
     const X = (v, d) => new T.Plane(new T.Vector3(d, 0, 0), v),
       lados = [X(0, 1), X(P0.L, -1)]
+    if (capU)
+      for (const u of capU)
+        for (const x of u.r) {
+          let p = llaC(x)
+          if (!pan(p)) continue
+          if (p.some((v) => v[0] < 0 || v[0] > P0.L)) p = recP(p.map((v) => new T.Vector3(v[0], v[1], 0)), lados).map((v) => [v.x, v.y])
+          if (p.length > 2) l.push({ L: "CORTE_UNIDO", c: u.c, p: p.map((v) => [v[0], -v[1]]), cl: 1, f: 1, w: UI.es.g, ct: 1 })
+        }
     for (const c of capL) {
+      if (capU && c.e !== "d" && !c.te) continue
       if (mq && c.e === "d" && !CA.sd && UI.dm !== true) continue
       const m = c.T === "m",
         co = m ? (pz(c.k) ? colE(pz(c.k).e) : SI[Y.find((y) => y.k === c.k).t].c) : c.e === "d" ? "#E20613" : "#5d606c"
@@ -10342,6 +10354,10 @@
     cx = null,
     capE = {},
     capL = [],
+    capU = null, // lo cortado, unido y con el color del estilo
+    armaCU = () => {},
+    pintaCU = () => "",
+    sinEs = () => null,
     recC = null,
     tC = null
   const AF = {
@@ -10558,6 +10574,7 @@
         capL.push({ k: b, ls, s: xb === b || ms.has(b), T: "e", e })
       }
     if (Object.keys(capE).length > 160) capE = {}
+    armaCU()
     if (!fo) {
       const e = 8,
         h0 = Math.min(0, alt(N[0])) - 1,
@@ -10576,17 +10593,20 @@
       const g = new T.BufferGeometry().setFromPoints([0, 1, 2, 0, 2, 3].map((i) => new T.Vector3(q[i][0], q[i][2], q[i][1])))
       const m = new T.Mesh(g, new T.MeshBasicMaterial({ color: "#E20613", transparent: true, opacity: 0.06, side: T.DoubleSide, depthWrite: false }))
       gr.add(m)
-      for (const l of capL)
-        for (const s of l.ls)
-          linea(
-            [...s.c, ...(s.z ? [s.c[0]] : [])].map((p) => {
-              const m = deCU(P0, p[0], -0.05)
-              return [m[0], m[1], p[1]]
-            }),
-            0,
-            l.s ? "#E20613" : K3("#ffffff", "#141418"),
-            1,
-          )
+      const con = (c, z, co) => {
+        linea(
+          [...c, ...(z ? [c[0]] : [])].map((p) => {
+            const m = deCU(P0, p[0], -0.05)
+            return [m[0], m[1], p[1]]
+          }),
+          0,
+          co,
+          1,
+        )
+        gr.children[gr.children.length - 1].userData.co = capU ? 1 : 0
+      }
+      if (capU && UI.es.g) for (const u of capU) for (const x of u.r) for (const c of [x.c, ...x.h]) con(c, 1, "#17181c")
+      for (const l of capL) if (!capU || l.s || l.e === "d") for (const s of l.ls) con(s.c, s.z, l.s ? "#E20613" : capU ? "#b00010" : K3("#ffffff", "#141418"))
     }
   }
   const arma31 = arma3
@@ -10699,8 +10719,9 @@
       if (!maqA())
         t += `<g class="ct" data-l="${l}" transform="translate(${W - 10} ${f(y - 6)})"><title>Cambiar alturas</title><rect x="-104" y="-15" width="110" height="20" fill="transparent"/><text text-anchor="end" fill="${ink}">${noc(l)}  ${cotaT(l).replace(" est.", "")}</text></g>`
     }
-    let g = ""
+    let g = capU ? pintaCU(pt) : ""
     for (const l of capL) {
+      if (capU && !l.s && !l.te && l.e !== "d") continue
       if (mq && l.e === "d" && !CA.sd && UI.dm !== true) continue
       const d = l.ls.map((q) => "M" + q.c.map(pt).join("L") + (q.z ? "Z" : "")).join(""),
         w = l.T === "e" ? 1.6 : 2.6
@@ -11560,6 +11581,7 @@
         m.visible = false
         return
       }
+      if (d.co) return
       if (!m.isMesh) {
         if (m.visible) {
           M.color.set(M.color.getHexString() === "e20613" ? "#E20613" : "#141418")
@@ -12297,7 +12319,7 @@
     panelK()
   }
   // ===== escenas: cámara, sol y forma de verse, guardadas con la alternativa
-  const datE = () => ({
+  let datE = () => ({
     t: t3,
     c:
       t3 === "p"
@@ -12999,7 +13021,7 @@
     $("esc").addEventListener(
       "click",
       (e) => {
-        if (e.target.closest(".gm .gp button")) cie()
+        if (e.target.closest(".gm .gp button") && !e.target.closest("#esP")) cie()
       },
       true,
     )
@@ -13013,6 +13035,7 @@
     $("esc").addEventListener("keydown", (e) => {
       const g = e.target.closest(".gm")
       if (!g) return
+      if (e.key !== "Escape" && e.target.closest("#esP")) return
       if (e.key === "Escape") {
         cie()
         g.querySelector(".gb").focus()
@@ -13038,7 +13061,7 @@
         oc_($("gE"), esc3)
         oc_($("gI").parentNode, !esc3)
         oc_($("gV").parentNode, esc3)
-        pon("gI", ESV.find((x) => x[1] === estiV())[2])
+        pon("gI", nomEs())
       }
     new MutationObserver(sin).observe(bv, { subtree: true, attributes: true, attributeFilter: ["class", "hidden"] })
     sin()
@@ -17926,7 +17949,7 @@
     o.push({ t: n2(g.L), x: (A2[0] + B2[0]) / 2 + n[0] * 0.8, y: (A2[1] + B2[1]) / 2 + n[1] * 0.8, h: 2.3, c: "#111111", an: "m", r: an, hb: 1 })
   }
   // clave de lo que ya se calculó: si no cambió nada de lo que se ve, no se vuelve a hacer
-  const lmCl = (d) => foto() + "|" + [d.cv, d.es, d.v.exi, d.v.dm, d.v.lim, d.v.iso, (d.oc || []).join()].join("|")
+  const lmCl = (d) => foto() + "|" + [d.cv, d.es, d.v.exi, d.v.dm, d.v.lim, d.v.iso, (d.oc || []).join(), String(UI.mq), UI.mq ? JSON.stringify(UI.es) : ""].join("|")
   async function lmCorteL(d) {
     const k = "c" + lmCl(d)
     if (lmC.has(k)) return lmC.get(k)
@@ -17944,13 +17967,13 @@
       if (oc9.size) P = P.filter((p) => !oc9.has(p.k))
       Object.assign(CA, { exi: !!d.v.exi, lim: !!d.v.lim, sim: true, sd: false, gui: false, not: false, iso: false })
       UI.dm = !!d.v.dm
-      UI.mq = false
+      UI.mq = mq0 || false
       sel = si = pa = xb = null
       ms.clear()
       await abreC(d.cv, "2")
       encuadraC()
       const v = vectorC()
-      r = { l: v.l, iso: d.v.iso ? dibI(cx, (a, b) => [a * 40, -b * 40], 40) : "" }
+      r = { es: mq0 ? { ...UI.es } : null, l: v.l, iso: d.v.iso ? dibI(cx, (a, b) => [a * 40, -b * 40], 40) : "" }
     } finally {
       Object.assign(CA, C0)
       P = P0
@@ -17986,6 +18009,10 @@
             ? { s: "#8b8f9e", w: 0.13, da: [4, 1.2, 0.8, 1.2] }
             : e.L === "LIMITE_MUNICIPAL"
               ? { s: v.col ? "#E20613" : "#222222", w: 0.3, da: [4, 1.2, 0.8, 1.2] }
+              : R.es && /^VISTA/.test(e.L)
+                ? { s: co(e.c), w: 0.1 }
+              : e.ct
+                ? { ...(R.es.g ? { s: "#17181c", w: R.es.g * 0.2 } : {}), f: v.col ? e.c : gris(e.c), fo: 1 }
               : /^VISTA/.test(e.L)
                 ? { s: /DEMOLER/.test(e.L) ? co("#E20613") : /EXISTENTE/.test(e.L) ? "#9a9da8" : "#4a4c56", w: 0.11 }
                 : { s: "#111111", w: e.L === "CORTE_EXISTENTE" ? 0.35 : 0.5, ...(e.cl ? { f: v.col ? e.c : "#55565c", fo: e.f } : {}) }
@@ -19130,10 +19157,383 @@
     e.setAttribute("position", sube(b.l))
     gr.add(new T.LineSegments(e, new T.LineBasicMaterial({ color: on ? K3("#ffffff", "#141418") : col, transparent: true, opacity: on ? 1 : Math.min(1, op * 1.5) })))
   }
+  // ===== estilo del modelo y del corte. UI.es: l líneas %, s tono de caras %, e escalones, c relleno, c2 relleno de lo existente,
+  // g contorno (px), u unir, m color del relleno: "u" uno solo, "n" nuevo y existente, "s" por sector; n nombre del estilo; b modelo blanco de antes
+  const ESP = {
+      Estudio: { l: 30, s: 15, e: 1, c: "#565a66", g: 1.5, u: 1 },
+      "Lleno negro": { l: 22, s: 0, e: 0, c: "#17181c", g: 0, u: 1 },
+      Línea: { l: 34, s: 0, e: 0, c: "#ffffff", g: 3, u: 1 },
+      Unión: { l: 24, s: 10, e: 0, c: "#e20613", g: 0, u: 1 },
+      "Modelo blanco": { l: 70, s: 60, e: 1, c: "#3b3c43", g: 2.6, u: 1, b: 1 },
+    },
+    preE = (n) => ({ ...ESP[n], m: "u", c2: "#b9bcc6", n }),
+    eSt = () => UI.es || (UI.es = preE("Estudio")),
+    gri = (a, t) => {
+      const v = Math.round(255 - ((255 - a) * t) / 100)
+        .toString(16)
+        .padStart(2, "0")
+      return "#" + v + v + v
+    },
+    lnE = () => gri(20, eSt().l),
+    fzE = () => gri(195, eSt().s),
+    TIN = "#17181c"
+  function nomEs() {
+    const v = estiV()
+    return v === false ? "Rayos X" : v === 2 ? "Color por programa" : (UI.es ? UI.es.n : "Estudio") || "Propio"
+  }
+  if (!UI.es) {
+    eSt()
+    if (!UI.mq) UI.mq = true
+    guardaUI()
+  }
+  // ---------- lo cortado: se une lo que se toca y se cierran rendijas de hasta 4 cm
+  const colC = (l) => {
+    const s = eSt(),
+      p = l.T === "m" && pz(l.k)
+    if (s.m === "s" && p && !p.am) return hexC(colU(p.e))
+    if (s.m === "s" && p) return E[p.e].sx ? s.c2 : hexC(colU(p.e))
+    return s.m !== "u" && (l.T === "e" || (p && p.am)) ? s.c2 : s.c
+  }
+  function uneC() {
+    const s = eSt(),
+      o = [],
+      g = new Map(),
+      C = window.ClipperLib
+    for (const l of capL) {
+      if (l.te || l.e === "d") continue
+      const c = colC(l)
+      if (!s.u || !C) {
+        o.push({ c, r: rellena(l.ls), ab: l.ls.filter((q) => !q.z) })
+        continue
+      }
+      if (!g.has(c)) g.set(c, [])
+      g.get(c).push(l)
+    }
+    const K = 1000,
+      ida = (r, sg) => {
+        const q = r.map((p) => ({ X: Math.round(p[0] * K), Y: Math.round(p[1] * K) }))
+        if (C.Clipper.Orientation(q) !== sg) q.reverse()
+        return q
+      },
+      vta = (q) => q.map((p) => [p.X / K, p.Y / K])
+    for (const [c, l] of g) {
+      const P9 = l.flatMap((x) => rellena(x.ls).flatMap((r) => [ida(r.c, true), ...r.h.map((h) => ida(h, false))]))
+      if (!P9.length) continue
+      const k = new C.Clipper()
+      let u = new C.Paths()
+      k.AddPaths(P9, C.PolyType.ptSubject, true)
+      k.Execute(C.ClipType.ctUnion, u, C.PolyFillType.pftNonZero, C.PolyFillType.pftNonZero)
+      for (const d of [20, -20]) {
+        const f = new C.ClipperOffset(4, 1),
+          n = new C.Paths()
+        f.AddPaths(u, C.JoinType.jtMiter, C.EndType.etClosedPolygon)
+        f.Execute(n, d)
+        u = n
+      }
+      const t = new C.PolyTree(),
+        k2 = new C.Clipper()
+      k2.AddPaths(C.Clipper.CleanPolygons(u, 3), C.PolyType.ptSubject, true)
+      k2.Execute(C.ClipType.ctUnion, t, C.PolyFillType.pftNonZero, C.PolyFillType.pftNonZero)
+      o.push({ c, r: C.JS.PolyTreeToExPolygons(t).map((x) => ({ c: vta(x.outer), h: x.holes.map(vta) })), ab: [] })
+    }
+    // lo existente va debajo de lo nuevo
+    return o.sort((a, b) => (b.c === s.c2) - (a.c === s.c2))
+  }
+  // un contorno con huecos como un solo anillo, para los formatos que no los admiten
+  const llaC = (r) => {
+    let a = [...r.c]
+    for (const h of r.h) {
+      let b = [1e9]
+      a.forEach((p, i) => h.forEach((q, j) => { const d = Math.hypot(p[0] - q[0], p[1] - q[1]); if (d < b[0]) b = [d, i, j] }))
+      a = [...a.slice(0, b[1] + 1), ...h.slice(b[2]), ...h.slice(0, b[2] + 1), ...a.slice(b[1])]
+    }
+    return a
+  }
+  armaCU = () => (capU = maqA() ? uneC() : null)
+  pintaCU = (pt) => {
+    const s = eSt()
+    return capU
+      .map((u) => {
+        const d = (q, z) => "M" + q.map(pt).join("L") + (z ? "Z" : ""),
+          w = s.g ? `stroke="${TIN}" stroke-width="${s.g}" stroke-linejoin="round"` : ""
+        return `<path d="${u.r.flatMap((r) => [d(r.c, 1), ...r.h.map((h) => d(h, 1))]).join("")}" fill="${u.c}" fill-rule="evenodd" ${w}/>${u.ab.length ? `<path d="${u.ab.map((q) => d(q.c)).join("")}" fill="none" stroke="${TIN}" stroke-width="${s.g || 1}"/>` : ""}`
+      })
+      .join("")
+  }
+  // ---------- gradas lisas: sin una línea por escalón, solo el contorno de cada tramo
+  const altB = {},
+    lisB = {},
+    conG = {}
+  const escB = (b) => {
+      if (altB[b]) return altB[b]
+      const s = new Set()
+      for (const a of AML) if (a.b === b && a.e) for (const x of a.e) for (const z of [x[1], x[2]]) s.add(Math.round((a.z + z) * 100))
+      return (altB[b] = s)
+    },
+    enEs = (s, y) => s.has(Math.round(y * 100)),
+    conE9 = (a) => {
+      if (conG[a.i]) return conG[a.i]
+      const c = Math.cos(rad(a.g)),
+        n = Math.sin(rad(a.g)),
+        w = (q) => [a.x + q[0] * c - q[1] * n, a.y + q[0] * n + q[1] * c],
+        m = a.q.reduce((t, q) => [t[0] + q[0] / a.q.length, t[1] + q[1] / a.q.length], [0, 0]),
+        al = (q) => {
+          const v = pt2(q, m),
+            L = lar(v) || 1,
+            r = [q[0] + (v[0] / L) * 0.04, q[1] + (v[1] / L) * 0.04]
+          let b = null,
+            d = 1e9
+          for (const x of a.e) {
+            if (dentro(r, x[0])) return x[2]
+            for (const p of x[0]) {
+              const k = Math.hypot(p[0] - q[0], p[1] - q[1])
+              if (k < d) (d = k), (b = x)
+            }
+          }
+          return b[2]
+        },
+        // pasa por las narices: atrás sube un escalón, para que ninguno tape la línea
+        hs = a.e.map((x) => x[2]),
+        h0 = Math.min(...hs),
+        h1 = Math.max(...hs),
+        hp = a.e.length > 1 ? (h1 - h0) / (new Set(hs.map((h) => h.toFixed(2))).size - 1 || 1) : 0,
+        v = a.q.map((q) => {
+          const h = al(q)
+          return [...w(q), h + (h1 > h0 ? (hp * (h - h0)) / (h1 - h0) : 0) + 0.03]
+        })
+      return (conG[a.i] = v.flatMap((p, i) => { const k = v[(i + 1) % v.length]; return [p[0], p[2], p[1], k[0], k[2], k[1]] }))
+    }
+  // bordes de un bloque existente sin sus escalones
+  function bordeL(b, l, e) {
+    const k = b + "|" + l + "|" + ptK
+    if (lisB[k]) return lisB[k]
+    const s = escB(b),
+      a = e.attributes.position.array,
+      o = []
+    for (let i = 0; i < a.length; i += 6) if (!(enEs(s, a[i + 1]) && enEs(s, a[i + 4]))) for (let j = 0; j < 6; j++) o.push(a[i + j])
+    for (const x of AML)
+      if (x.b === b && x.e && x.l === l) {
+        const r = conE9(x)
+        for (let i = 0; i < r.length; i++) o.push(i % 3 === 1 ? r[i] + x.z + 0.02 : r[i])
+      }
+    const g = new T.BufferGeometry()
+    g.setAttribute("position", new T.BufferAttribute(new Float32Array(o), 3))
+    return (lisB[k] = g)
+  }
+  sinEs = (d) => {
+    if (!maqA() || eSt().e) return null
+    if (d.x) {
+      const s = escB(d.x)
+      return s.size ? (y0, y1) => enEs(s, y0) && enEs(s, y1) : null
+    }
+    const p = d.p && pz(d.p),
+      a = p && p.am && AM[p.am]
+    if (a && a.e) {
+      const z = alt(lp(p)) + dzP(p) + (cA() ? 0 : zEx),
+        s = new Set(a.e.flatMap((x) => [x[1], x[2]]).map((v) => Math.round((z + v) * 100)))
+      return (y0, y1) => enEs(s, y0) && enEs(s, y1)
+    }
+    if (p && p.gr && tbF(p)) {
+      const z = alt(lp(p)) + dzP(p) + (cA() ? 0 : zEx),
+        s = new Set(tbFilas(p).R.map((r) => Math.round((z + r.z) * 100)))
+      return (y0, y1) => enEs(s, y0) && enEs(s, y1)
+    }
+    return null
+  }
+  const maqE = maqueta
+  maqueta = function () {
+    maqE()
+    if (!maqA() || !gr || !esce || !esce.userData.l) return
+    const s = eSt(),
+      ln = lnE(),
+      fz = fzE(),
+      pl2 = enC() && vm === "2",
+      cp = (cA() && cx && cx.pl) || null,
+      { nv } = gr.userData
+    let ant = {}
+    const nue = []
+    gr.children.forEach((m, i) => {
+      const d = m.userData || {},
+        M = m.material
+      if (!M || m.isSprite || d.co) return
+      if (i < nv) return M.color.set(gri(20, s.l * 0.8))
+      if (d.tapa) {
+        const l = capL.find((x) => x.k === (d.p || d.y || d.x))
+        if (l && !l.te && l.e !== "d" && !l.s) M.color.set(colC(l))
+        return
+      }
+      if (!m.isMesh) {
+        if (!m.visible) return
+        if (M.color.getHexString() === "e20613") return
+        M.color.set(ln)
+        M.opacity = 1
+        if (!s.e && m.isLineSegments) {
+          const p = ant.p && pz(ant.p),
+            a = p && p.am && AM[p.am]
+          let g = null
+          if (ant.x && escB(ant.x).size) g = bordeL(ant.x, ant.l, m.geometry)
+          else if (a && a.e) {
+            const y = alt(lp(p)) + dzP(p) + (cA() ? 0 : zEx) + 0.02
+            g = new T.BufferGeometry()
+            g.setAttribute("position", new T.BufferAttribute(new Float32Array(conE9(a).map((v, j) => (j % 3 === 1 ? v + y : v))), 3))
+          } else if (!(p && p.gr && tbF(p))) return
+          m.visible = false
+          if (g) {
+            const n = new T.LineSegments(g, M.clone())
+            n.position.copy(m.position)
+            n.userData = { fijo: ant.x ? 1 : 0 }
+            if (cp) n.material.clippingPlanes = cp
+            nue.push(n)
+          }
+        }
+        return
+      }
+      if (!d.p && !d.y && !d.x) return
+      ant = d
+      if (!m.visible) return
+      const el = d.p === sel || d.y === si || xb === d.x || ms.has(d.p || d.y || d.x)
+      if (!el && !(d.x && est(d.x) === "d") && estiV() !== 2 && !s.b) M.color.set(fz)
+      // en el corte 2D las caras van planas, todas del mismo tono
+      if (pl2 && !s.b) {
+        m.material = new T.MeshBasicMaterial({ color: M.color, side: T.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1.5, polygonOffsetUnits: 3, clippingPlanes: cp, fog: false })
+        M.dispose()
+      }
+    })
+    nue.forEach((n) => gr.add(n))
+    // menos tono, menos diferencia entre caras
+    if (!s.b && sol) {
+      const k = 0.25 + (0.75 * s.s) / 100
+      for (const x of esce.children) if (x.isAmbientLight) x.intensity = 1 - (1 - x.intensity) * k
+      sol.intensity *= k
+    }
+    // el límite de la manzana, último en entrar, acompaña las líneas
+    if (R3) R3.shadowMap.needsUpdate = true
+  }
+  // ---------- panel: con un toque se elige; lo demás es opcional
+  const caE = document.createElement("div")
+  caE.id = "esP"
+  $("sB").hidden = true
+  $("sB").parentNode.prepend(caE)
+  let esR = 0
+  const aplE = (r) => {
+    guardaUI()
+    if (!esR)
+      esR = requestAnimationFrame(() => {
+        esR = 0
+        if (estiV() === false || (r && estiV() !== 2)) cv == null && t3 === "p" ? (UI.mqp = true) : (UI.mq = true)
+        esK = null
+        arma3()
+        pintQ()
+        lisE3()
+        panE()
+      })
+  }
+  const SWA = [
+    ["Gris oscuro", "#565a66"],
+    ["Gris claro", "#b9bcc6"],
+    ["Negro", "#17181c"],
+    ["Blanco", "#ffffff"],
+    ["Rojo Unión", "#e20613"],
+  ]
+  let esF = ""
+  function panE() {
+    const s = eSt(),
+      v = estiV(),
+      co = cv != null,
+      F = [v, co, s.m, s.n].join()
+    const re = (i, t) => $(i) && ($(i).textContent = t)
+    if (F !== esF || !caE.firstChild) {
+      esF = F
+      const foco = caE.contains(document.activeElement) ? document.activeElement.id : ""
+      caE.innerHTML =
+        `<div class="esG" role="group" aria-label="Estilos">${Object.keys(ESP)
+          .map((n) => `<button data-en="${n}" class="${v === true && s.n === n ? "on" : ""}" aria-pressed="${v === true && s.n === n}"><svg viewBox="0 0 40 22" aria-hidden="true"><path d="M1 21V3H39V21Z" fill="${gri(195, ESP[n].s)}" stroke="${gri(20, ESP[n].l)}"/><path d="M6 6H13V9H19V12H25V15H32V21H26L6 10Z" fill="${ESP[n].c}" ${ESP[n].g ? `stroke="${TIN}" stroke-width="${ESP[n].g * 0.6}"` : ""}/></svg>${n}</button>`)
+          .join("")}</div>` +
+        (v === false
+          ? ""
+          : `<h4>Modelo</h4><label for="esl">Líneas<input type="range" id="esl" min="0" max="100" step="1"><output id="eslo"></output></label>${v === 2 ? "" : '<label for="ess">Tono de caras<input type="range" id="ess" min="0" max="100" step="1"><output id="esso"></output></label>'}<label for="ese" class="esC">Escalones de las gradas<input type="checkbox" role="switch" id="ese"></label>` +
+            (co
+              ? `<h4>Corte</h4><label for="esm">Color<select id="esm"><option value="u">Uno solo</option><option value="n">Existente y nuevo</option><option value="s">Por sector</option></select></label>${s.m === "s" ? "" : swE("c", s.m === "n" ? "Nuevo" : "Relleno")}${s.m === "u" ? "" : swE("c2", "Existente")}<label for="esg">Contorno<input type="range" id="esg" min="0" max="4" step="0.5"><output id="esgo"></output></label><label for="esu" class="esC">Unir lo cortado<input type="checkbox" role="switch" id="esu"></label>`
+              : '<p class="s">El relleno y el contorno de lo cortado aparecen acá cuando estás en un corte.</p>'))
+      caE.querySelectorAll("[data-en]").forEach(
+        (b) =>
+          (b.onclick = () => {
+            UI.es = { ...preE(b.dataset.en), m: s.m, c2: s.c2 }
+            cv == null && t3 === "p" ? (UI.mqp = true) : (UI.mq = true)
+            aplE(1)
+          }),
+      )
+      const on = (i, k, f, ev) => {
+        if ($(i))
+          $(i)[ev || "oninput"] = (e) => {
+            const o = eSt()
+            o[k] = f(e.target)
+            if (k === "s") delete o.b
+            if (o.n && ESP[o.n] && k !== "m") o.n = ""
+            aplE()
+          }
+      }
+      on("esl", "l", (t) => +t.value)
+      on("ess", "s", (t) => +t.value)
+      on("esg", "g", (t) => +t.value)
+      on("ese", "e", (t) => (t.checked ? 1 : 0), "onchange")
+      on("esu", "u", (t) => (t.checked ? 1 : 0), "onchange")
+      on("esm", "m", (t) => t.value, "onchange")
+      for (const k of ["c", "c2"]) {
+        caE.querySelectorAll(`[data-sw="${k}"]`).forEach(
+          (b) =>
+            (b.onclick = () => {
+              const o = eSt()
+              o[k] = b.dataset.c
+              if (k === "c") o.n = ""
+              aplE()
+            }),
+        )
+        on("esi" + k, k, (t) => t.value)
+      }
+      if (foco && $(foco)) $(foco).focus()
+    }
+    for (const [i, k] of [["esl", "l"], ["ess", "s"], ["esg", "g"]]) if ($(i) && document.activeElement !== $(i)) $(i).value = s[k]
+    re("eslo", s.l + " %")
+    re("esso", s.s + " %")
+    re("esgo", s.g ? String(s.g).replace(".", ",") : "sin")
+    if ($("ese")) $("ese").checked = !!s.e
+    if ($("esu")) $("esu").checked = !!s.u
+    if ($("esm")) $("esm").value = s.m
+    for (const k of ["c", "c2"]) {
+      caE.querySelectorAll(`[data-sw="${k}"]`).forEach((b) => {
+        const o = b.dataset.c === s[k]
+        b.classList.toggle("on", o)
+        b.ariaPressed = String(o)
+      })
+      if ($("esi" + k)) $("esi" + k).value = s[k]
+    }
+  }
+  function swE(k, t) {
+    return `<div class="esS" role="group" aria-label="${t}"><span>${t}</span>${SWA.map(([n, c]) => `<button data-sw="${k}" data-c="${c}" aria-label="${n}" title="${n}" style="background:${c}"></button>`).join("")}<input type="color" id="esi${k}" aria-label="Otro color" title="Otro color"></div>`
+  }
+  const pinE = pinta
+  pinta = function () {
+    pinE()
+    if (esc3) panE()
+  }
+  // una escena guarda su estilo; las anteriores se ven con el modelo blanco de antes
+  const datE9 = datE
+  datE = () => ({ ...datE9(), est: copE(eSt()) })
+  function copE(o) {
+    return JSON.parse(JSON.stringify(o))
+  }
+  const abreEE = abreE
+  abreE = async function (k) {
+    const e = ES3.find((x) => x.k === k)
+    if (e) UI.es = e.est ? copE(e.est) : e.q ? preE("Modelo blanco") : eSt()
+    await abreEE(k)
+    panE()
+  }
   // ===== vista de cada uno: capas, nivel, encuadre y cámara. Se guarda por alternativa y por usuario
   // (dato "vista:<alternativa>:<usuario>"), fuera de la alternativa: no la modifica ni cuenta como cambio
   const VSU = WEB ? WEB.yo.id : "yo",
-    VSK = ["tx", "tz", "ti", "dm", "n3", "mq", "mqp"],
+    VSK = ["tx", "tz", "ti", "dm", "n3", "mq", "mqp", "es"],
     VSC = (id) => `vista:${id}:${VSU}`,
     VSM = {}
   let vsI = null, // alternativa que se está mirando
@@ -19144,7 +19544,7 @@
     vsP = 0 // mientras se acomoda una vista no se guarda
   const copV = (o) => JSON.parse(JSON.stringify(o)),
     igVs = (a, b) => JSON.stringify(a) === JSON.stringify(b),
-    temV = () => copV({ exi: CA.exi, mq: UI.mq ?? null, mqp: UI.mqp ?? null, C3, SO })
+    temV = () => copV({ exi: CA.exi, mq: UI.mq ?? null, mqp: UI.mqp ?? null, es: eSt(), C3, SO })
   function leeVis(id) {
     if (VSM[id] !== undefined) return VSM[id]
     const l = [(WEB && window.CAU_DATOS.vistas && window.CAU_DATOS.vistas[VSC(id)]) || null]
@@ -19170,6 +19570,7 @@
     for (const k of VSK) if (UI[k] !== undefined) u[k] = UI[k]
     u.mq = t.mq
     u.mqp = t.mqp
+    u.es = t.es
     return {
       ca: { ...CA, exi: t.exi },
       ui: u,
@@ -19196,7 +19597,7 @@
     const r = mezE(temV())
     vsE = null
     CA.exi = r.exi
-    for (const k of ["mq", "mqp"]) r[k] == null ? delete UI[k] : (UI[k] = r[k])
+    for (const k of ["mq", "mqp", "es"]) r[k] == null ? delete UI[k] : (UI[k] = r[k])
     Object.assign(C3, r.C3)
     Object.assign(SO, r.SO)
     guaC()
@@ -19246,7 +19647,10 @@
       cancelAnimationFrame(vueR)
       for (const k in CA) if (typeof o.ca[k] === "boolean") CA[k] = o.ca[k]
       if (CA.sd && !hayD()) CA.sd = false
-      for (const k of VSK) o.ui[k] == null ? k !== "tx" && k !== "tz" && k !== "ti" && delete UI[k] : (UI[k] = o.ui[k])
+      for (const k of VSK) o.ui[k] == null ? k !== "tx" && k !== "tz" && k !== "ti" && k !== "es" && delete UI[k] : (UI[k] = o.ui[k])
+      // vistas guardadas antes de que existiera el estilo: arrancan con el de entrada
+      if (!o.ui.es && !UI.mq) UI.mq = true
+      else if (o.ui.es) UI.es = copV(o.ui.es)
       Object.assign(C3, o.c3)
       Object.assign(SO, o.so)
       guaC()
