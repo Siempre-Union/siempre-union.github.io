@@ -13327,7 +13327,8 @@
             y = t.p[1] - v[1] - D[1]
           if (Math.abs(x) > mx || Math.abs(y) > mx) continue
           const l = Math.hypot(x, y)
-          if (l > mx) continue
+          // el plano tiene puntos por todos lados: hay que acercarse más, así no le gana a las guías ni a las piezas
+          if (l > (t.pl ? mx * 0.6 : mx)) continue
           if (eje) {
             const k = x * eje[0] + y * eje[1]
             if (Math.hypot(x - eje[0] * k, y - eje[1] * k) > 0.004) continue
@@ -13379,6 +13380,7 @@
           g = [v[0] / L, v[1] / L],
           w = [-g[1], g[0]]
         for (const t of bl.V) {
+          if (t.pl) continue
           const x = t.p[0] - m[0][0] - D[0],
             y = t.p[1] - m[0][1] - D[1],
             s = x * w[0] + y * w[1]
@@ -13399,7 +13401,7 @@
             a = Math.min(k, k2),
             z = Math.max(k, k2),
             ga = Math.max(0, a - b.L, -z)
-          if (ga > 30) continue
+          if (ga > (b.pl ? 0.05 : 30)) continue
           r.push({ s, w: b.w, c: Math.abs(s) * (ga > 0.05 ? 1.5 : 0.7) + (ga > 0.05 ? mx * 0.15 : 0) + (b.f > 1 ? mx * 0.12 : 0), b, ex: ga > 0.05 })
         }
       }
@@ -13490,13 +13492,14 @@
     }
     for (const t of bl.V) {
       const c = pun(t.p, w)
-      if (c > c0 - T0 * 2 && c < c1 + T0 * 2) pr(pun(t.p, u), { p: t.p, n: t.n, f: t.f, ti: t.ti })
+      // del plano, solo las líneas: tiene tantos puntos que siempre habría uno cerca
+      if (!t.pl && c > c0 - T0 * 2 && c < c1 + T0 * 2) pr(pun(t.p, u), { p: t.p, n: t.n, f: t.f, ti: t.ti })
     }
     for (const l of bl.B) {
       if (Math.abs(pun(l.u, u)) > 0.004 || l.L < 1) continue
       const a = pun(l.q[0], w),
         z = pun(l.q[1], w)
-      if (!l.inf && Math.max(0, Math.min(a, z) - c1, c0 - Math.max(a, z)) > 30) continue
+      if (!l.inf && Math.max(0, Math.min(a, z) - c1, c0 - Math.max(a, z)) > (l.pl ? 0.05 : 30)) continue
       pr(pun(l.q[0], u), { q: l, n: l.n, f: l.f })
     }
     return b
@@ -13630,7 +13633,7 @@
     let b = null
     for (const t of bl.V) {
       const l = lar(pt2(m, t.p))
-      if (l < T0 && (!b || l < b.l)) b = { l, t }
+      if (l < (t.pl ? T0 * 0.6 : T0) && (!b || l < b.l)) b = { l, t }
     }
     return b && b.t
   }
@@ -13965,7 +13968,7 @@
           let b = null
           for (const p of gA.bl.V) {
             const k = pun(pt2(o.a, p.p), n) - t
-            if (lar(pt2(m, p.p)) < 260 / V.z && Math.abs(k) < tolI() && (!b || Math.abs(k) < Math.abs(b.k))) b = { k, p }
+            if (lar(pt2(m, p.p)) < (p.pl ? 40 : 260) / V.z && Math.abs(k) < tolI() && (!b || Math.abs(k) < Math.abs(b.k))) b = { k, p }
           }
           if (b) {
             t += b.k
@@ -14294,7 +14297,7 @@
         const k = pun(pt2(a, p), n) - t
         if (Math.abs(k) < T0 && (!r || Math.abs(k) < Math.abs(r.k))) r = { k, p }
       }
-      for (const x of (d.T = d.T || vertC())) if (lar(pt2(x.p, m)) * oc.z < 260) pr(x.p)
+      for (const x of (d.T = d.T || vertC())) if (lar(pt2(x.p, m)) * oc.z < (x.pl ? 40 : 260)) pr(x.p)
       if (Math.abs(v[1]) < 1e-6) for (let l = N[0]; l <= N[1]; l++) pr([m[0], cota(l)])
       if (r) {
         t += r.k
@@ -20578,7 +20581,8 @@
     const o = JSON.parse(s),
       R = o.l.map((t) => {
       const v = b64(t),
-        M = new Map()
+        M = new Map(),
+        S = [] // los tramos sueltos, para engancharse
       // por zonas de 30 m: se dibujan solo las que entran en la pantalla, cada una de una vez
       for (let i = 0; i < v.length; ) {
         const f = i + 1 + v[i] * 2
@@ -20587,6 +20591,7 @@
         for (let j = i + 1; j < f; j += 2, u++) {
           const x = (v[j] + o.o[0]) / 100,
             y = (v[j + 1] + o.o[1]) / 100
+          if (u) S.push((v[j - 2] + o.o[0]) / 100, (v[j - 1] + o.o[1]) / 100, x, y)
           if (g) {
             g.p.lineTo(x, y)
             g.b = [Math.min(g.b[0], x), Math.min(g.b[1], y), Math.max(g.b[2], x), Math.max(g.b[3], y)]
@@ -20601,10 +20606,11 @@
         }
         i = f
       }
-      return [...M.values()]
+      return Object.assign([...M.values()], { S })
     })
     // columnas y demás macizos: llenos
     if (o.m && o.m.length) {
+      R.q = o.m
       R.m = new Path2D()
       for (const q of o.m) {
         for (let i = 0; i < q.length; i += 2) i ? R.m.lineTo(q[i] / 100, q[i + 1] / 100) : R.m.moveTo(q[0] / 100, q[1] / 100)
@@ -20815,6 +20821,147 @@
     guardaUI()
     await abreC(k.k, "2")
   }
+  // ---- líneas del plano como referencia: el imán, las guías, la regla y Alinear se enganchan a ellas
+  const plR = () => UI.pr !== false
+  // lo que se ve en pantalla, de lo más grueso a lo más fino, con un tope para que no se ponga lento.
+  // f pasa de metros del plano a la vista; z, píxeles por metro; c, la ventana en coordenadas de la vista
+  function plRas(d, f, z, c, tope) {
+    const B = [],
+      V = new Map(),
+      n = "una línea del plano",
+      pon = (p, n, ti) => {
+        const k = p[0].toFixed(2) + "," + p[1].toFixed(2)
+        if (p[0] >= c[0] && p[0] <= c[2] && p[1] >= c[1] && p[1] <= c[3] && !V.has(k)) V.set(k, { p, ti, n, pl: 1, f: ti ? 1.3 : 1.05 })
+      }
+    if (d.q)
+      for (const m of d.q) {
+        const q = [0, 2, 4, 6].map((i) => f(m[i] / 100, m[i + 1] / 100)),
+          nc = "una columna del plano"
+        q.forEach((p) => pon(p, nc))
+        pon([(q[0][0] + q[2][0]) / 2, (q[0][1] + q[2][1]) / 2], nc, "c")
+      }
+    for (const g of d) {
+      const S = g.S
+      for (let i = 0; i < S.length && B.length < tope; i += 4) {
+        const L = Math.hypot(S[i + 2] - S[i], S[i + 3] - S[i + 1])
+        if (L * z < 5) continue
+        const a = f(S[i], S[i + 1]),
+          b = f(S[i + 2], S[i + 3])
+        if (Math.max(a[0], b[0]) < c[0] || Math.min(a[0], b[0]) > c[2] || Math.max(a[1], b[1]) < c[1] || Math.min(a[1], b[1]) > c[3]) continue
+        const u = [(b[0] - a[0]) / L, (b[1] - a[1]) / L]
+        B.push({ q: [a, b], n, f: 1.1, L, u, w: [-u[1], u[0]], pl: 1 })
+        pon(a, n)
+        pon(b, n)
+        if (L * z > 36) pon([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], n, "m")
+      }
+    }
+    return { B, V: [...V.values()] }
+  }
+  let plPK = "",
+    plPR = null
+  const plKey = () => {
+    const p = !esc3 && plR() && !esN && !CA.sd && esA() === "M" && plPl()
+    return p && Array.isArray(PLD[p.k]) ? [p.k, V.x, V.y, V.z, rv, W, A].join() : ""
+  }
+  function plEnP() {
+    const k = plKey()
+    if (!k) return null
+    if (k !== plPK) {
+      const e = [mun(0, 0), mun(W, 0), mun(W, A), mun(0, A)]
+      plPR = plRas(PLD[plPl().k], plP, V.z, [Math.min(...e.map((q) => q[0])), Math.min(...e.map((q) => q[1])), Math.max(...e.map((q) => q[0])), Math.max(...e.map((q) => q[1]))], 7000)
+      plPK = k
+    }
+    return plPR
+  }
+  const blaPl = blancos
+  blancos = function (ks, gu, tod) {
+    // lo apagado no se ve: tampoco atrae
+    const oc_ = esc3 || (plS[0] && plS[1]) ? [] : P.filter((p) => !plS[p.am ? 1 : 0] && !ks.includes(p.k)).sort((a, b) => (lp(b) === nl) - (lp(a) === nl)).map((p) => p.k),
+      o = blaPl([...ks, ...oc_], gu, tod),
+      r = plEnP()
+    if (r) {
+      o.B.push(...r.B)
+      o.V.push(...r.V)
+    }
+    return o
+  }
+  // las herramientas de dos puntos guardan la lista: se rehace si cambia la vista o llega el plano
+  const plFr = () => {
+      const k = plKey()
+      if (dib && dib.plk !== k) {
+        dib.bl = null
+        dib.plk = k
+      }
+    },
+    cLPl = cercaL,
+    cPPl = cercaP,
+    sPPl = segP
+  cercaL = function (m, T0) {
+    plFr()
+    return cLPl(m, T0)
+  }
+  cercaP = function (m, T0) {
+    plFr()
+    return cPPl(m, T0)
+  }
+  segP = function (a, m, T0) {
+    // para trazar paralelo, del plano cuentan solo las líneas que están al lado
+    cercaP(m, T0)
+    const B = dib.bl.B,
+      t = 24 / V.z,
+      ce = (l, p) => {
+        const x = pt2(l.q[0], p),
+          k = pun(x, l.u)
+        return Math.abs(pun(x, l.w)) < t && k > -t && k < l.L + t
+      }
+    dib.bl.B = B.filter((l) => !l.pl || ce(l, a) || ce(l, m))
+    try {
+      return sPPl(a, m, T0)
+    } finally {
+      dib.bl.B = B
+    }
+  }
+  // en corte
+  let plCK = "",
+    plCR = null
+  function plEnC() {
+    if (!enC() || vm !== "2" || !cx || !PLI || CA.sd || !plR()) return null
+    const l = PLI.c.filter((c) => plK().includes(c.k) && Array.isArray(PLD[c.k]) && plEn(c, cx).ok)
+    if (!l.length) return null
+    const k = [l.map((c) => c.k), cv, cx.o, cx.r, oc.x, oc.y, oc.z, W, A].join()
+    if (k !== plCK) {
+      const a = mC([0, A]),
+        b = mC([W, 0])
+      plCR = { B: [], V: [] }
+      for (const c of l) {
+        const e = plEn(c, cx),
+          r = plRas(PLD[c.k], (u, h) => [e.u + e.s * u, h], oc.z, [Math.max(0, a[0]), a[1], Math.min(cx.L, b[0]), b[1]], 5000)
+        plCR.B.push(...r.B)
+        plCR.V.push(...r.V)
+      }
+      plCK = k
+    }
+    return plCR
+  }
+  const vCPl = vertC,
+    bCPl = bordeC
+  vertC = function (sin) {
+    const r = plEnC(),
+      v = plFC() ? vCPl(sin) : []
+    return r ? v.concat(r.V) : v
+  }
+  bordeC = function (m, T0) {
+    const r = plEnC()
+    let b = plFC() ? bCPl(m, T0) : null
+    if (r)
+      for (const l of r.B) {
+        const x = pt2(l.q[0], m),
+          k = pun(x, l.u),
+          s = Math.abs(pun(x, l.w))
+        if (s < T0 && k > -T0 && k < l.L + T0 && (!b || s < b.s - 1e-6)) b = { s, w: s, q: l.q, u: l.u, L: l.L, n: l.n, p: [l.q[0][0] + l.u[0] * k, l.q[0][1] + l.u[1] * k] }
+      }
+    return b
+  }
   const plInt = '<label class="tzi">Intensidad del plano<input type="range" class="plI" min="10" max="100" value="VV"></label>',
     plFal = '<p class="plT">Falta cargar datos-planos.json. Se hace una sola vez y sirve para los dos.</p><button class="mas" data-plf="1">Cargar los planos</button><input type="file" class="plF" accept=".json" hidden>'
   async function plCarga(f) {
@@ -20876,6 +21023,7 @@
         .map(([v, x]) => `<button data-plm="${k}|${v}" class="${plMo(k) === v ? "on" : ""}" aria-pressed="${plMo(k) === v}">${x}</button>`)
         .join("")}</div>`,
     plCi = (l) => (l.some((k) => plMo(k) === "d") ? `<label class="tzi">Cuánto se ve lo difuminado<input type="range" class="plO" min="5" max="80" value="${Math.round(plMi() * 100)}"></label>` : "")
+  const plRe = () => `<label class="plK"><input type="checkbox" class="plU" ${plR() ? "checked" : ""}><span>Usar sus líneas como referencia<small>${UI.im === false && plR() ? "El imán está apagado: prendelo en Herramientas." : "El imán, las guías, la regla y Alinear se enganchan a ellas."}</small></span></label>`
   function plPan() {
     const b = $("trz"),
       co = cv != null && vm === "2",
@@ -20890,7 +21038,7 @@
     else if (WEB && !PLI) h += `<b>Planos existentes</b>${modo === "ed" ? plFal : '<p class="plT">Todavía no están cargados.</p>'}`
     if (pl) {
       if (PLI)
-        h += `<label class="plQ">Plano existente<select class="plS"><option value="n">Ninguno</option><option value="s">El del nivel en que estoy</option>${PLI.p.map((q) => `<option value="${q.l}">${q.n}</option>`).join("")}</select></label>${plN() === "s" && !plPl() ? `<p class="plT">No hay plano de ${esc(nom(nl))}.</p>` : ""}${plN() === "n" ? "" : in_}`
+        h += `<label class="plQ">Plano existente<select class="plS"><option value="n">Ninguno</option><option value="s">El del nivel en que estoy</option>${PLI.p.map((q) => `<option value="${q.l}">${q.n}</option>`).join("")}</select></label>${plN() === "s" && !plPl() ? `<p class="plT">No hay plano de ${esc(nom(nl))}.</p>` : ""}${plN() === "n" ? "" : in_ + plRe()}`
       if (PLI && plPl()) h += plCt("mp", "Mi propuesta") + plCt("me", "Lo existente, traído de los CAD") + plCi(["mp", "me"])
       const m = trE() ? "e" : UI.tz
       h += `<b>Otros niveles de la propuesta</b><div class="seg">${[
@@ -20909,7 +21057,7 @@
     }
     if (co && PLI) {
       let g = ""
-      h += (on ? in_ + plCt("mc", "Modelo") + plCi(["mc"]) : "") + '<div class="plL">'
+      h += (on ? in_ + plRe() + plCt("mc", "Modelo") + plCi(["mc"]) : "") + '<div class="plL">'
       for (const c of PLI.c) {
         const e = plEn(c, cu),
           aq = e.ok && Math.abs(e.w) < 1.5
@@ -20952,6 +21100,12 @@
           if (esc3) arma3()
         }),
     )
+    const u_ = b.querySelector(".plU")
+    if (u_)
+      u_.onchange = () => {
+        UI.pr = u_.checked
+        ve()
+      }
     const o_ = b.querySelector(".plO")
     if (o_)
       o_.oninput = () => {
@@ -21031,7 +21185,7 @@
   // ===== vista de cada uno: capas, nivel, encuadre y cámara. Se guarda por alternativa y por usuario
   // (dato "vista:<alternativa>:<usuario>"), fuera de la alternativa: no la modifica ni cuenta como cambio
   const VSU = WEB ? WEB.yo.id : "yo",
-    VSK = ["tx", "tz", "ti", "pc", "pk", "pi", "mp", "me", "mc", "mi", "dm", "n3", "mq", "mqp", "es"],
+    VSK = ["tx", "tz", "ti", "pc", "pk", "pi", "mp", "me", "mc", "mi", "pr", "dm", "n3", "mq", "mqp", "es"],
     VSC = (id) => `vista:${id}:${VSU}`,
     VSM = {}
   let vsI = null, // alternativa que se está mirando
