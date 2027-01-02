@@ -4457,6 +4457,17 @@
     }
     return pubM(p)
   }
+  // de esos, cuántos van parados. Con filas manda lo elegido en la grada (los lugares para silla de ruedas cuentan como sentados); si no, el espacio del programa
+  function pubP(p) {
+    if (pide(p.am ? p.fu : p.e) && p.gr && tbF(p)) return p.gr.pa ? tbCuenta(p).n : 0
+    const e = E[p.am ? p.fu : p.e],
+      f = e ? (e.f ? [p.am ? p.fu : p.e] : e.u.f.map((x) => x[2])) : [],
+      s = (q) => f.reduce((a, k) => a + (PLZ1.e[k] && q(PLZ1.e[k]) ? PLZ1.e[k].n : 0), 0),
+      n = s(() => 1)
+    return n ? Math.round((pubN(p) * s((x) => x.p)) / n) : 0
+  }
+  // público del estadio en lo que está puesto: total y parados
+  const pubE = () => P.reduce((a, p) => (enEst(p) ? [a[0] + pubN(p), a[1] + pubP(p)] : a), [0, 0])
   function pubTx(p) {
     if (!pide(p.e) || (p.am && !PLZ1.e[p.fu])) return ""
     if (p.gr && tbF(p)) return `<p class="pub1"><b>${n0.format(pubN(p))}</b> personas, contadas en las filas<small>Por los ${n2(E[p.e].m / pide(p.e))} m² por lugar del programa serían ${n0.format(pubM(p))}.</small></p>`
@@ -5590,6 +5601,18 @@
       if (!x.m0 || x.m0[0] !== x.s) x.m0 = [x.s, masa0(x.s)]
       return x.m0[1]
     },
+    // público de cada una: se calcula una vez y se rehace solo si cambió
+    alPu = (x) => {
+      if (x.id === AL.a) return pubE()
+      if (!x.p0 || x.p0[0] !== x.s) {
+        let v = [0, 0]
+        try {
+          v = conAlt(x.s, pubE)
+        } catch (e) {}
+        x.p0 = [x.s, v]
+      }
+      return x.p0[1]
+    },
     alLee = async () => {
       try {
         alGr = JSON.parse((await WEB.nube.dato("grupos")) || "{}")
@@ -5621,7 +5644,7 @@
   function alGrupos() {
     const o = alOrd(),
       M = new Map(),
-      v = (x) => (o.k === "n" ? x.n : o.k === "m" ? alM2(x) : x.t || 0)
+      v = (x) => (o.k === "n" ? x.n : o.k === "m" ? alM2(x) : o.k === "s" ? alPu(x)[0] - alPu(x)[1] : o.k === "p" ? alPu(x)[1] : x.t || 0)
     for (const x of AL.l) {
       const k = WEB ? alKe(x) : ""
       if (!M.has(k)) M.set(k, [])
@@ -5689,12 +5712,14 @@
       return `<div class="alA">${ac ? "" : `<button data-cmp="${x.id}">Comparar con la abierta</button>`}${x.q ? "" : `<button data-ar="${x.id}">Renombrar</button>`}<button ${ac ? 'id="aD"' : `data-ad="${x.id}"`}>Duplicar</button>${WEB ? `<button data-am="${x.id}">Mover a…</button>` : ""}${ac && WEB ? '<button id="aV">Versiones anteriores</button>' : ""}${AL.l.length > 1 && !x.q ? `<button data-ab="${x.id}">Borrar</button>` : ""}</div>`
     }
     const ren = (x) => {
-      const ac = x.id === AL.a
+      const ac = x.id === AL.a,
+        [pn, pp] = PLZ1.total ? alPu(x) : [0, 0],
+        pu = PLZ1.total ? `<span class="alM" title="${n0.format(pn)} personas en total">${n0.format(pn - pp)}</span><span class="alM" title="${n0.format(pn)} personas en total">${n0.format(pp)}</span>` : ""
       if (alEd && alEd.t === "n" && alEd.id === x.id) return campo(x.n, "Guardar", "Nombre de la alternativa")
-      return `<div class="alR${ac ? " on" : ""}${alSe.has(x.id) ? " se" : ""}">${ed && WEB ? `<label class="alC"><input type="checkbox" data-ac2="${x.id}" aria-label="Elegir ${esc(x.n)}" ${alSe.has(x.id) ? "checked" : ""}></label>` : "<i></i>"}<button data-al="${x.id}" aria-current="${ac}" title="${esc(x.n)}"><b>${esc(x.n)}</b><span class="alM">${n0.format(alM2(x))}</span><span class="alF">${x.t ? cuando(x.t) : ""}${WEB && x.au ? `<em>${esc(WEB.nube.quien(x.au).nombre)}</em>` : ""}</span></button>${WEB ? `<button class="alL${x.q ? " on" : ""}" data-lk="${x.id}" aria-pressed="${!!x.q}" ${ed ? "" : "disabled"} aria-label="${x.q ? "Bloqueada. Desbloquear" : "Bloquear"}" title="${x.q ? "Bloqueada: no se puede editar" : "Bloquear"}">${CAN(x.q)}</button>` : ""}${ed ? `<button class="alX" data-ame="${x.id}" aria-expanded="${alMe === x.id}" aria-label="Acciones de ${esc(x.n)}">⋯</button>` : ""}</div>${ed && alMe === x.id ? acc2(x) : ""}`
+      return `<div class="alR${ac ? " on" : ""}${alSe.has(x.id) ? " se" : ""}">${ed && WEB ? `<label class="alC"><input type="checkbox" data-ac2="${x.id}" aria-label="Elegir ${esc(x.n)}" ${alSe.has(x.id) ? "checked" : ""}></label>` : "<i></i>"}<button data-al="${x.id}" aria-current="${ac}" title="${esc(x.n)}"><b>${esc(x.n)}</b><span class="alM">${n0.format(alM2(x))}</span>${pu}<span class="alF">${x.t ? cuando(x.t) : ""}${WEB && x.au ? `<em>${esc(WEB.nube.quien(x.au).nombre)}</em>` : ""}</span></button>${WEB ? `<button class="alL${x.q ? " on" : ""}" data-lk="${x.id}" aria-pressed="${!!x.q}" ${ed ? "" : "disabled"} aria-label="${x.q ? "Bloqueada. Desbloquear" : "Bloquear"}" title="${x.q ? "Bloqueada: no se puede editar" : "Bloquear"}">${CAN(x.q)}</button>` : ""}${ed ? `<button class="alX" data-ame="${x.id}" aria-expanded="${alMe === x.id}" aria-label="Acciones de ${esc(x.n)}">⋯</button>` : ""}</div>${ed && alMe === x.id ? acc2(x) : ""}`
     }
     const y0 = d.querySelector(".alB") ? d.querySelector(".alB").scrollTop : 0
-    d.innerHTML = `<div class="ti"><h2>Alternativas</h2><button id="aX" aria-label="Cerrar">×</button></div><div class="alT"><div class="alH"><i></i><div>${cab2("n", "Nombre")}${cab2("m", "m²", "alM")}${cab2("t", "Último cambio", "alF")}</div></div><div class="alB">${G2.map(([k, l]) => {
+    d.innerHTML = `<div class="ti"><h2>Alternativas</h2><button id="aX" aria-label="Cerrar">×</button></div><div class="alT${PLZ1.total ? " alPb" : ""}"><div class="alH"><i></i><div>${cab2("n", "Nombre")}${cab2("m", "m²", "alM")}${PLZ1.total ? cab2("s", "Sentados", "alM") + cab2("p", "Parados", "alM") : ""}${cab2("t", "Último cambio", "alF")}</div></div><div class="alB">${G2.map(([k, l]) => {
       const c = !!pl[k] && !(alEd && l.some((x) => x.id === alEd.id))
       return (WEB ? (alEd && alEd.t === "r" && alEd.id === k ? campo(k, "Guardar", "Nombre del grupo") : `<div class="alG"><button data-ag="${esc(k)}" aria-expanded="${!c}"><i class="${c ? "ce" : ""}"></i><b>${esc(alNo(k))}</b><span>${l.length}</span></button>${ed && k[0] !== "@" ? `<button data-agr="${esc(k)}">Renombrar</button>` : ""}</div>`) : "") + (c ? "" : l.map(ren).join(""))
     }).join("")}</div></div>${alEd && alEd.t === "g" ? campo("", "Mover", "Nombre del grupo nuevo") : alSe.size ? `<div class="alS"><b>${alSe.size} ${alSe.size === 1 ? "elegida" : "elegidas"}</b><button id="aSm">Mover a…</button><button id="aSb">Borrar</button><button id="aSn">Soltar</button></div>` : ""}${ed ? '<div class="fila alN"><button id="aN">Empezar una en blanco</button><button id="aRe">Descargar respaldo</button><button id="aRt">Traer un respaldo</button><input type="file" id="aRf" accept=".json" hidden></div>' : ""}${WEB ? "" : `<p class="s">${nube === "ok" ? "Los cambios se guardan solos, en tu cuenta." : "Los cambios se guardan solos, en este navegador."}</p>`}`
@@ -14943,7 +14968,8 @@
       q: sinAs(),
       de: deMas(),
       gr: tribunas(),
-      pu: P.reduce((a, p) => a + (enEst(p) ? pubN(p) : 0), 0),
+      pu: pubE()[0],
+      pp: pubE()[1],
       pb: P.reduce((a, p) => a + (lp(p) === 0 ? p.m : 0), 0),
       nv: new Set(P.map(lp)).size,
       h: l.length ? Math.max(...l.map((x) => x.t)) : 0,
@@ -14968,6 +14994,8 @@
       (PLZ1.total && (a.pu || b.pu)
         ? `</tbody><tbody><tr><th colspan="4" class="gr">Público del estadio</th></tr>` +
           fi("Total", a.pu, b.pu, n0.format) +
+          fi("Sentados", a.pu - a.pp, b.pu - b.pp, n0.format) +
+          fi("Parados", a.pp, b.pp, n0.format) +
           fi("Contra el programa", a.pu - PLZ1.total, b.pu - PLZ1.total, (v) => (v > 0 ? "+" : "") + n0.format(v)) +
           [...new Map([...a.gr, ...b.gr].map((t) => [t.id, t])).values()]
             .sort((x, y) => x.o - y.o)
