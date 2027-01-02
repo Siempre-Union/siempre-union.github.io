@@ -5644,7 +5644,7 @@
   function alGrupos() {
     const o = alOrd(),
       M = new Map(),
-      v = (x) => (o.k === "n" ? x.n : o.k === "m" ? alM2(x) : o.k === "s" ? alPu(x)[0] - alPu(x)[1] : o.k === "p" ? alPu(x)[1] : x.t || 0)
+      v = (x) => (o.k === "n" ? x.n : o.k === "m" ? alM2(x) : o.k === "s" ? alPu(x)[0] - alPu(x)[1] : o.k === "p" ? alPu(x)[1] : o.k === "e" ? alPu(x)[0] : x.t || 0)
     for (const x of AL.l) {
       const k = WEB ? alKe(x) : ""
       if (!M.has(k)) M.set(k, [])
@@ -5714,12 +5714,12 @@
     const ren = (x) => {
       const ac = x.id === AL.a,
         [pn, pp] = PLZ1.total ? alPu(x) : [0, 0],
-        pu = PLZ1.total ? `<span class="alM" title="${n0.format(pn)} personas en total">${n0.format(pn - pp)}</span><span class="alM" title="${n0.format(pn)} personas en total">${n0.format(pp)}</span>` : ""
+        pu = PLZ1.total ? `<span class="alM">${n0.format(pn - pp)}</span><span class="alM">${n0.format(pp)}</span><span class="alM alZ">${n0.format(pn)}</span>` : ""
       if (alEd && alEd.t === "n" && alEd.id === x.id) return campo(x.n, "Guardar", "Nombre de la alternativa")
       return `<div class="alR${ac ? " on" : ""}${alSe.has(x.id) ? " se" : ""}">${ed && WEB ? `<label class="alC"><input type="checkbox" data-ac2="${x.id}" aria-label="Elegir ${esc(x.n)}" ${alSe.has(x.id) ? "checked" : ""}></label>` : "<i></i>"}<button data-al="${x.id}" aria-current="${ac}" title="${esc(x.n)}"><b>${esc(x.n)}</b><span class="alM">${n0.format(alM2(x))}</span>${pu}<span class="alF">${x.t ? cuando(x.t) : ""}${WEB && x.au ? `<em>${esc(WEB.nube.quien(x.au).nombre)}</em>` : ""}</span></button>${WEB ? `<button class="alL${x.q ? " on" : ""}" data-lk="${x.id}" aria-pressed="${!!x.q}" ${ed ? "" : "disabled"} aria-label="${x.q ? "Bloqueada. Desbloquear" : "Bloquear"}" title="${x.q ? "Bloqueada: no se puede editar" : "Bloquear"}">${CAN(x.q)}</button>` : ""}${ed ? `<button class="alX" data-ame="${x.id}" aria-expanded="${alMe === x.id}" aria-label="Acciones de ${esc(x.n)}">⋯</button>` : ""}</div>${ed && alMe === x.id ? acc2(x) : ""}`
     }
     const y0 = d.querySelector(".alB") ? d.querySelector(".alB").scrollTop : 0
-    d.innerHTML = `<div class="ti"><h2>Alternativas</h2><button id="aX" aria-label="Cerrar">×</button></div><div class="alT${PLZ1.total ? " alPb" : ""}"><div class="alH"><i></i><div>${cab2("n", "Nombre")}${cab2("m", "m²", "alM")}${PLZ1.total ? cab2("s", "Sentados", "alM") + cab2("p", "Parados", "alM") : ""}${cab2("t", "Último cambio", "alF")}</div></div><div class="alB">${G2.map(([k, l]) => {
+    d.innerHTML = `<div class="ti"><h2>Alternativas</h2><button id="aX" aria-label="Cerrar">×</button></div><div class="alT${PLZ1.total ? " alPb" : ""}"><div class="alH"><i></i><div>${cab2("n", "Nombre")}${cab2("m", "m²", "alM")}${PLZ1.total ? cab2("s", "Espectadores sentados", "alM") + cab2("p", "Espectadores parados", "alM") + cab2("e", "Espectadores totales", "alM") : ""}${cab2("t", "Último cambio", "alF")}</div></div><div class="alB">${G2.map(([k, l]) => {
       const c = !!pl[k] && !(alEd && l.some((x) => x.id === alEd.id))
       return (WEB ? (alEd && alEd.t === "r" && alEd.id === k ? campo(k, "Guardar", "Nombre del grupo") : `<div class="alG"><button data-ag="${esc(k)}" aria-expanded="${!c}"><i class="${c ? "ce" : ""}"></i><b>${esc(alNo(k))}</b><span>${l.length}</span></button>${ed && k[0] !== "@" ? `<button data-agr="${esc(k)}">Renombrar</button>` : ""}</div>`) : "") + (c ? "" : l.map(ren).join(""))
     }).join("")}</div></div>${alEd && alEd.t === "g" ? campo("", "Mover", "Nombre del grupo nuevo") : alSe.size ? `<div class="alS"><b>${alSe.size} ${alSe.size === 1 ? "elegida" : "elegidas"}</b><button id="aSm">Mover a…</button><button id="aSb">Borrar</button><button id="aSn">Soltar</button></div>` : ""}${ed ? '<div class="fila alN"><button id="aN">Empezar una en blanco</button><button id="aRe">Descargar respaldo</button><button id="aRt">Traer un respaldo</button><input type="file" id="aRf" accept=".json" hidden></div>' : ""}${WEB ? "" : `<p class="s">${nube === "ok" ? "Los cambios se guardan solos, en tu cuenta." : "Los cambios se guardan solos, en este navegador."}</p>`}`
@@ -14992,10 +14992,10 @@
       fi("En planta baja", a.pb, b.pb, m2) +
       fi("Niveles ocupados", a.nv, b.nv, n0.format) +
       (PLZ1.total && (a.pu || b.pu)
-        ? `</tbody><tbody><tr><th colspan="4" class="gr">Público del estadio</th></tr>` +
-          fi("Total", a.pu, b.pu, n0.format) +
-          fi("Sentados", a.pu - a.pp, b.pu - b.pp, n0.format) +
-          fi("Parados", a.pp, b.pp, n0.format) +
+        ? `</tbody><tbody><tr><th colspan="4" class="gr">Espectadores del estadio</th></tr>` +
+          fi("Espectadores totales", a.pu, b.pu, n0.format) +
+          fi("Espectadores sentados", a.pu - a.pp, b.pu - b.pp, n0.format) +
+          fi("Espectadores parados", a.pp, b.pp, n0.format) +
           fi("Contra el programa", a.pu - PLZ1.total, b.pu - PLZ1.total, (v) => (v > 0 ? "+" : "") + n0.format(v)) +
           [...new Map([...a.gr, ...b.gr].map((t) => [t.id, t])).values()]
             .sort((x, y) => x.o - y.o)
