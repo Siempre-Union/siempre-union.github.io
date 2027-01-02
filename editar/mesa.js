@@ -4224,7 +4224,9 @@
           )
         : "") +
       (p.e === CANCHA ? "" : acc("as", "Asignación", esc(E[p.e].n), panelAs(p))) +
-      (p.e === CANCHA ? "" : acc("vo", "Volumen", volTx(p), volumen(p) + tbVolH(p)) + tbH(p)) +
+      (p.e === CANCHA
+        ? acc("vo", "Volumen", "Espesor " + n2(vlm(p).h) + " m", `<div class="num"><label for="vh">Espesor (m)<input id="vh" inputmode="decimal" value="${n2(vlm(p).h)}"></label></div><p class="s">Crece hacia abajo: el césped queda a la misma altura. Esa altura se cambia en Nivel y posición.</p>`)
+        : acc("vo", "Volumen", volTx(p), volumen(p) + tbVolH(p)) + tbH(p)) +
       acc(
         "su",
         "Superficie",
@@ -4295,9 +4297,9 @@
         to = true
       }
       p.v = { ...vlm(p), ...o }
-      $("vs").innerHTML = corte(p)
+      if ($("vs")) $("vs").innerHTML = corte(p)
       if ($("vn")) $("vn").textContent = volNota(p)
-      $("rvo").textContent = volTx(p)
+      $("rvo").textContent = p.e === CANCHA ? "Espesor " + n2(vlm(p).h) + " m" : volTx(p)
       redib()
       arma3r()
     }
@@ -15757,7 +15759,7 @@
   // Todo es opcional: sin p.gr ni p.ce la pieza es la de siempre.
   // Coordenadas de la grada: t va de 0 a 1 a lo largo (del lado 2 al lado 1), s son metros desde la línea de arranque hacia arriba de la pendiente
   const tbM = new Map(),
-    tbK = (p) => [p.f, p.m, p.x, p.y, p.g, p.w, p.ri, p.an, p.nf, JSON.stringify([p.v, p.vs, p.ce, p.gr])].join("|"),
+    tbK = (p) => [p.f, p.m, p.x, p.y, p.g, p.w, p.ri, p.an, p.nf, JSON.stringify([p.v, p.vs, p.ce, p.gr, p.f === "g" ? p.pts : 0])].join("|"),
     // guarda el resultado mientras la pieza no cambie
     tbMe = (n, p, f, ex = "") => {
       const k = n + ex + tbK(p)
@@ -15771,8 +15773,18 @@
     }
   function tbPuede(p) {
     const v = vlm(p)
-    if (p.e === CANCHA || v.t === "r" || (p.f !== "r" && p.f !== "s")) return false
+    if (p.e === CANCHA || v.t === "r" || !"rsg".includes(p.f)) return false
+    if (p.f === "g" && (!p.pts || p.ep || !rectoG(p.pts))) return false
     return p.f === "s" || !!p.vs || Math.abs((v.d || 0) / 90 - Math.round((v.d || 0) / 90)) < 0.01
+  }
+  // polígono con todos los lados a escuadra entre sí. El tramo que une un hueco con el borde va y vuelve: no cuenta
+  function rectoG(q) {
+    const n = q.length,
+      ig = (a, b) => Math.abs(a[0] - b[0]) < 1e-3 && Math.abs(a[1] - b[1]) < 1e-3
+    return q.every((a, i) => {
+      const b = q[(i + 1) % n]
+      return Math.min(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1])) < 0.03 || q.some((c, j) => ig(c, b) && ig(q[(j + 1) % n], a))
+    })
   }
   function tbOn(p) {
     return !!p.gr && tbPuede(p)
@@ -16043,6 +16055,54 @@
           },
         }
       }
+      // polígono: se trabaja sobre el rectángulo que lo contiene y ok dice qué parte tiene grada
+      if (p.f === "g") {
+        const b = caja(p.pts),
+          o = ejeV({ ...p, vs: 0 }),
+          u = o.u,
+          w = o.w,
+          D = u[0] ? b[2] - b[0] : b[3] - b[1],
+          L = u[0] ? b[3] - b[1] : b[2] - b[0],
+          c = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2],
+          lo = (t, s) => [c[0] + w[0] * (t - 0.5) * L + u[0] * (s - D / 2), c[1] + w[1] * (t - 0.5) * L + u[1] * (s - D / 2)],
+          af = (m) => [((m[0] - c[0]) * w[0] + (m[1] - c[1]) * w[1]) / L + 0.5, (m[0] - c[0]) * u[0] + (m[1] - c[1]) * u[1] + D / 2],
+          un = (l, e) => l.sort((x, y) => x - y).filter((x, i, k) => !i || x - k[i - 1] > e),
+          v = p.pts.map(af),
+          tt = un([0, 1, ...v.map((x) => x[0])], 0.02 / L),
+          ss = un(v.map((x) => x[1]), 0.02),
+          ok = (t, s) => dentro(lo(t, s), p.pts),
+          di = rot([u[0], u[1]], [0, 0], p.g)
+        return {
+          kf: 1,
+          uni: true,
+          D: () => D,
+          pt: (t, s) => {
+            const m = lo(t, s)
+            return rot([p.x + m[0], p.y + m[1]], [p.x, p.y], p.g)
+          },
+          lon: () => L,
+          dir: () => di,
+          inv: (x, y) => {
+            const l = rot([x, y], [p.x, p.y], -p.g),
+              [t, s] = af([l[0] - p.x, l[1] - p.y])
+            return [Math.max(0, Math.min(1, t)), s]
+          },
+          ok,
+          tt,
+          ss,
+          // tramos de una franja que tienen grada en todo su fondo
+          fil: (s0, s1) => {
+            const r = []
+            for (let i = 0; i < tt.length - 1; i++) {
+              const m = (tt[i] + tt[i + 1]) / 2
+              if (![0.15, 0.5, 0.85].every((k) => ok(m, s0 + (s1 - s0) * k))) continue
+              if (r.length && Math.abs(r[r.length - 1][1] - tt[i]) < 1e-9) r[r.length - 1][1] = tt[i + 1]
+              else r.push([tt[i], tt[i + 1]])
+            }
+            return r
+          },
+        }
+      }
       const e = ejeV(p),
         q = p.vs ? p.vs.q : 0,
         g = p.g,
@@ -16085,17 +16145,26 @@
         hr = h / a.kf,
         D = tbDm(p),
         c = hr * Math.tan(rad(v.a)),
-        n = Math.max(1, Math.floor(D / hr + 1e-3)),
-        re = Math.max(0, D - n * hr),
-        fo = a.uni && g.sb === "d" ? re : 0,
-        zs = tbAlt(p, n, c, hr, fo),
+        // gr.hs: la huella de cada fila, cuando viene de los CAD
+        sA = g.hs && a.uni && !a.ar ? [0] : null
+      if (sA) {
+        const pon = (x) => sA[sA.length - 1] + x <= D + 0.02 && sA.push(sA[sA.length - 1] + x)
+        for (const x of g.hs) if (!pon(x)) break
+        if (sA.length > g.hs.length) while (pon(h));
+        if (sA.length < 2) sA.push(D)
+      }
+      const n = sA ? sA.length - 1 : Math.max(1, Math.floor(D / hr + 1e-3)),
+        re = Math.max(0, D - (sA ? sA[n] : n * hr)),
+        fo = !sA && a.uni && g.sb === "d" ? re : 0,
+        S = (i) => (sA ? sA[i] : fo + i * hr),
+        zs = tbAlt(p, n, c, S),
         cM = Math.max(c, ...zs.map((z, i) => (i ? z - zs[i - 1] : 0))),
         c1 = zs.length > 1 ? zs[1] - zs[0] : c,
         e = v.t === "l" ? v.h / Math.cos(rad(v.a)) : v.h,
         up = v.t === "l" ? (v.j ? 0 : c1 + e) : v.h,
         R = []
       if (fo > 0.01) R.push({ s0: 0, s1: fo, z: up })
-      for (let i = 0; i < n; i++) R.push({ s0: fo + i * hr, s1: fo + (i + 1) * hr, z: zs[i] + up, i })
+      for (let i = 0; i < n; i++) R.push({ s0: S(i), s1: S(i + 1), z: zs[i] + up, i })
       if (re > 0.01 && !fo) {
         if (a.uni) R[R.length - 1].s2 = D
         else R.push({ s0: n * hr, s1: D, z: zs[n - 1] + (n > 1 ? zs[n - 1] - zs[n - 2] : c) + up })
@@ -16198,7 +16267,7 @@
           const L0 = a.lon(0)
           if (fi) {
             const F = fi.R.filter((r) => r.i != null),
-              i = Math.max(0, Math.min(F.length - 1, Math.round((os - fi.fo) / fi.hr)))
+              i = F.reduce((m, r, j) => (Math.abs(r.s0 - os) < Math.abs(F[m].s0 - os) - 1e-9 ? j : m), 0)
             s0 = F[i].s0
             zl = F[i].z
           } else s0 = Math.max(0, Math.min(D - 0.5, os))
@@ -16394,7 +16463,7 @@
         for (const r of F) {
           const L = a.lon(a.ad ? r.s1 : r.s0),
             hw = ps / 2 / L
-          let l = val(r.s1)
+          let l = a.ok ? a.fil(r.s0, r.s1) : val(r.s1)
           for (const v of vo) if (v.s0 < r.s1 - 1e-3 && v.s1 > r.s0 + 1e-3) l = saca(l, v.t0, v.t1)
           const l0 = l
           for (const t of pa) {
@@ -16476,6 +16545,7 @@
       for (let j = 0; j < ns; j++) {
         const s = ((j + 0.5) / ns) * D
         if (s > dt) break
+        if (a.ok && !a.ok(t, s)) continue
         const q = a.pt(t, s)
         if (z0 + f.lo(q[0], q[1], s) - cota(l) >= hm) m += (a.lon(s) / nt) * (D / ns)
       }
@@ -16495,8 +16565,10 @@
       T3 = (...v) => v.forEach((q) => V0.push(q[0], q[2], q[1])),
       gi = !!a.ad,
       C4 = (A, B, C, E2) => (gi ? T3(A, C, B, A, E2, C) : T3(A, B, C, A, C, E2)),
-      S0 = fi ? [...fi.R.map((r) => r.s0), D] : [0, ...vo.flatMap((v) => [v.s0, v.s1]), D].sort((x, y) => x - y).filter((x, i, l) => !i || x - l[i - 1] > 1e-4),
-      ts = new Set(),
+      S0 = fi ? [...fi.R.map((r) => r.s0), ...(a.ss || []).filter((s) => s > 0.01 && s < D - 0.01 && !fi.R.some((r) => Math.abs(r.s0 - s) < 0.08)), D].sort((x, y) => x - y) : [0, ...vo.flatMap((v) => [v.s0, v.s1]), ...(a.ss || []), D].sort((x, y) => x - y).filter((x, i, l) => !i || x - l[i - 1] > 1e-4),
+      // a qué fila corresponde cada franja
+      Rj = fi && S0.slice(0, -1).map((s) => fi.R.reduce((m, r) => (r.s0 <= s + 1e-6 ? r : m), fi.R[0])),
+      ts = new Set(a.tt || []),
       nT = a.nf ? a.nf : a.ar ? Math.max(8, Math.ceil(p.an / (p.ce ? 1.5 : 3))) : p.vs && !fi ? 16 : 1
     for (let i = 0; i <= nT; i++) ts.add(i / nT)
     for (const v of vo) ts.add(v.t0), ts.add(v.t1)
@@ -16521,13 +16593,14 @@
         const m = (t[i] + t[i + 1]) / 2,
           s = (S0[j] + S0[j + 1]) / 2
         if (Math.max(a.D(t[i]), a.D(t[i + 1])) <= S0[j] + 1e-4) return false
+        if (a.ok && !a.ok(m, s)) return false
         return !vo.some((v) => m > v.t0 && m < v.t1 && s > v.s0 && s < v.s1)
       },
       es = (x, s, j) => {
         const q = a.pt(x, s)
         return [
           [...q, y + (fi ? fi.B(s) : f.lo(q[0], q[1], s))],
-          [...q, y + (fi ? fi.R[j].z : f.hi(q[0], q[1], s))],
+          [...q, y + (fi ? Rj[j].z : f.hi(q[0], q[1], s))],
         ]
       }
     for (let i = 0; i < t.length - 1; i++) {
@@ -16548,8 +16621,8 @@
         if (sa < s1 - 1e-5 || sb < s1 - 1e-5 || !hay(i, j + 1)) C4(b0, c0, c1, b1)
         if (!hay(i, j - 1)) {
           if (!(a.ar && !a.ad && a.r(s0) < 0.01)) C4(a0, a1, d1, d0)
-        } else if (fi && fi.R[j].z - fi.R[j - 1].z > 1e-5) {
-          const h = y + fi.R[j - 1].z
+        } else if (fi && Rj[j].z - Rj[j - 1].z > 1e-5) {
+          const h = y + Rj[j - 1].z
           C4([a0[0], a0[1], h], a1, d1, [d0[0], d0[1], h])
         }
         if (!hay(i - 1, j)) C4(a0, b0, b1, a1)
@@ -16595,12 +16668,13 @@
           const r = F[i],
             hw = w / 2 / a.lon(r.s0)
           if (a.D(Math.max(0, x - hw)) < F[i + 1].s0 + 0.05 || a.D(Math.min(1, x + hw)) < F[i + 1].s0 + 0.05 || vo.some((v) => x + hw > v.t0 && x - hw < v.t1 && v.s0 < F[i + 1].s1 - 1e-3 && v.s1 > r.s0 + 1e-3)) continue
-          const m = fi.h / 2,
+          if (a.ok && !(a.ok(x, r.s0 + 0.1) && a.ok(x, F[i + 1].s0 + 0.1))) continue
+          const m = (r.s1 - r.s0) / 2,
             z = (F[i + 1].z - r.z) / 2
           if (z < 0.02) continue
           cuerpo(a.pt(x, r.s0), a.dir(x), w, [
             [m, r.z + z],
-            [fi.h - 0.002, r.z + z],
+            [r.s1 - r.s0 - 0.002, r.z + z],
           ], () => r.z + 0.002)
         }
     }
@@ -16653,7 +16727,7 @@
       w = ((p.gr.ps && p.gr.ps.w) || 1.2) / 2
     let r = -1,
       dm = Math.max(w, 8 / V.z)
-    if (s < 0 || s > a.D(t)) return -1
+    if (s < 0 || s > a.D(t) || (a.ok && !a.ok(t, s))) return -1
     tbPas(p).forEach((x, i) => {
       const d = Math.abs(x - t) * a.lon(s)
       if (d <= dm) (r = i), (dm = d)
@@ -16707,9 +16781,10 @@
         }
         const pw = (p.gr.ps && p.gr.ps.w) || 1.2
         tbPas(p).forEach((t, i) => {
-          const q = [a.pt(t, 0), a.pt(t, a.D(t))]
+          const tr = a.ok ? f.R.filter((r) => r.i != null && a.ok(t, (r.s0 + r.s1) / 2)).map((r) => [a.pt(t, r.s0), a.pt(t, r.s2 || r.s1)]) : [[a.pt(t, 0), a.pt(t, a.D(t))]],
+            q = tr.map(cam).join("")
           const su = se && tbA === i && ab === "gr"
-          h += `<g class="tbP" ${se ? `data-pa="${i}"` : ""}><path d="${cam(q)}" stroke="${su ? "var(--red)" : "var(--bg)"}" stroke-opacity="${su ? 0.75 : 0.9}" stroke-width="${pw}"/>${se ? `<path d="${cam(q)}" stroke="transparent" stroke-width="${Math.max(pw, 14 / z)}"/>` : ""}</g>`
+          h += `<g class="tbP" ${se ? `data-pa="${i}"` : ""}><path d="${q}" stroke="${su ? "var(--red)" : "var(--bg)"}" stroke-opacity="${su ? 0.75 : 0.9}" stroke-width="${pw}"/>${se ? `<path d="${q}" stroke="transparent" stroke-width="${Math.max(pw, 14 / z)}"/>` : ""}</g>`
         })
         for (const x of c.ac) h += `<path d="${tbCam(p, x.t0, x.t1, (x.s0 + x.s1) / 2)}" fill="none" stroke="#1f6fd1" stroke-width="${(x.s1 - x.s0) * 0.72}" stroke-dasharray=".78 .12" stroke-dashoffset="-.06"/>`
       }
@@ -16945,9 +17020,11 @@
     return [tbF(p) ? `${c.fi.length} filas, ${n0.format(c.n + c.na)} lugares` : "Lisa", v ? v + (v > 1 ? " vomitorios" : " vomitorio") : ""].filter(Boolean).join(", ")
   }
   function tbH(p) {
-    if (p.e === CANCHA || (p.f !== "r" && p.f !== "s")) return ""
+    if (p.e === CANCHA || !"rsg".includes(p.f)) return ""
     let h = ""
-    if (vlm(p).t === "r") h = `<p class="s">Las filas y los vomitorios van sobre una masa inclinada. Elegí Losa inclinada o Borde recto en Volumen.</p>`
+    if (p.f === "g" && p.ep && filasE(p)) h = `<p class="s">Tiene los escalones del CAD, todavía sin filas que se puedan editar.</p><button id="gC" class="pri">Pasar a filas editables</button>`
+    else if (p.f === "g" && (p.ep || !rectoG(p.pts))) h = `<p class="s">Esta planta no es a escuadra o sus filas no son paralelas. Para tener filas, vomitorios e isóptica, elegí Arco o Rectángulo en Planta.</p>`
+    else if (vlm(p).t === "r") h = `<p class="s">Las filas y los vomitorios van sobre una masa inclinada. Elegí Losa inclinada o Borde recto en Volumen.</p>`
     else if (!tbPuede(p)) h = `<p class="s">La pendiente está girada en diagonal. Para poner filas tiene que subir hacia uno de los lados.</p><button id="gE" class="pri">Llevarla al lado más cercano</button>`
     else {
       const g = p.gr || {},
@@ -16964,6 +17041,7 @@
           sg3("pa", [[0, "Sentados"], [1, "Parados"]], g.pa ? 1 : 0) +
           `<div class="num n3">${c1("h", "Huella (m)", n2(f.h))}${c1("c", "Contrahuella (m)", g.cs || (isI(p).on && isI(p).aj) ? "varía" : (+f.c.toFixed(3)).toLocaleString("es-AR"))}${c1("a", "Ángulo (°)", gr2(vlm(p).a))}</div>` +
           tbIsoH(p) +
+          (f.h < 0.395 ? `<p class="s mas">Con ${n2(f.h)} m de huella no entra una persona por fila: los lugares contados dan de más.</p>` : "") +
           `<div class="num">${c1("w", "Ancho por persona (m)", n2(tbW(p)))}</div>` +
           `<p class="s">${c.fi.length} filas y ${n0.format(c.ml)} m de fila. ${f.re > 0.02 && tbPar(p).uni ? `Sobran ${n2(f.re)} m de fondo: ` : ""}</p>` +
           (f.re > 0.02 && tbPar(p).uni ? sg3("sb", [["a", "Pasillo atrás"], ["d", "Pasillo adelante"]], g.sb === "d" ? "d" : "a") : "") +
@@ -17048,6 +17126,13 @@
         if (!g.f && !(g.vo && g.vo.length)) delete p.gr
         else p.gr = g
         cambio()
+      }
+    if ($("gC"))
+      $("gC").onclick = () => {
+        marca()
+        gradaE(p)
+        cambio()
+        avisar("Ya tiene filas: se editan acá y en Visual y comodidad.")
       }
     if ($("gE"))
       $("gE").onclick = () => {
@@ -17265,6 +17350,7 @@
             // cambiar la huella deja quieta la pendiente
             g.h = li(0.25, 3)
             delete g.cs
+            delete g.hs
           } else if (k === "w") g.w = li(0.3, 2)
           else if (k === "ps.w") g.ps = { ...g.ps, w: li(0.6, 6) }
           else if (k === "ac.n") g.ac = { ...g.ac, n: Math.round(li(0, 2000)) }
@@ -17280,7 +17366,7 @@
             }
             else if (q === "i") {
               const F = tbFilas(p)
-              o.s = r4(F.fo + (Math.round(li(1, F.n)) - 1) * F.hr)
+              o.s = r4(F.R.find((r) => r.i === Math.round(li(1, F.n)) - 1).s0)
               delete o.q
             } else if (q === "s") (o.s = li(0, tbDm(p))), delete o.q
             else if (q === "rm") o.r = { ...o.r, v: li(0, tbPar(p).lon(w.s0)) }
@@ -17392,6 +17478,7 @@
         let d = 1e9,
           t0 = 0.5
         for (let i = 0; i <= 24; i++) {
+          if (a.ok && !a.ok(i / 24 || 0.001, 0.05)) continue
           const x = disI(a.pt(i / 24, 0))
           if (x < d - 1e-6) (d = x), (t0 = i / 24)
         }
@@ -17402,7 +17489,7 @@
     )
   }
   const zbI = (p) => cota(lp(p)) + dzP(p) - canI().z
-  function tbAlt(p, n, c, hr, fo) {
+  function tbAlt(p, n, c, S) {
     const i = p.gr.i,
       cs = p.gr.cs
     if (i && i.on && i.aj && tbPuede(p)) {
@@ -17411,7 +17498,7 @@
         k = saI(p),
         up = v.t === "c" ? v.h : v.j ? 0 : c + v.h / Math.cos(rad(v.a)),
         R0 = zbI(p) + up + ojoI(p) - f.h,
-        D = (j) => f.D + fo + j * hr + adI(p),
+        D = (j) => f.D + S(j) + adI(p),
         C = (j) => (i.cf && i.cf[j] != null ? i.cf[j] : i.c || 0.09),
         z = [0]
       for (let j = 1; j < n; j++) {
@@ -17479,7 +17566,7 @@
         }
         for (const t of [0.12, 0.5, 0.88])
           for (const f of F) {
-            if (a.D(t) < f.s1 - 1e-3) continue
+            if (a.D(t) < f.s1 - 1e-3 || (a.ok && !a.ok(t, (f.s0 + f.s1) / 2))) continue
             const m = a.pt(t, f.s0 + adI(p)),
               z = zb + f.z + ojoI(p)
             B.forEach((x, n) => {
@@ -17725,7 +17812,7 @@
     if (!c) {
       const f = focI(p),
         // evita caer justo sobre un pasillo o un vomitorio
-        lib = [0.5, 0.46, 0.54, 0.42, 0.58, 0.38, 0.62].find((t) => !tbVo(p).some((v) => t > v.t0 && t < v.t1)) || 0.5,
+        lib = [0.5, 0.46, 0.54, 0.42, 0.58, 0.38, 0.62].find((t) => !tbVo(p).some((v) => t > v.t0 && t < v.t1) && (!a.ok || a.ok(t, 0.1))) || 0.5,
         e = a.dir(lib),
         o = a.pt(lib, 0),
         D = a.D(lib)
@@ -17758,7 +17845,7 @@
         m = deCU(P0, u),
         [t, s] = a.inv(...m),
         q = a.pt(t, s),
-        ok = Math.hypot(q[0] - m[0], q[1] - m[1]) < 0.05 && s > -0.05 && s < a.D(t)
+        ok = Math.hypot(q[0] - m[0], q[1] - m[1]) < 0.05 && s > -0.05 && s < a.D(t) && (!a.ok || a.ok(t, Math.max(0.01, s)))
       if (ok && b)
         for (const r of F) {
           const x = r.s0 + adI(p)
@@ -19478,10 +19565,10 @@
       f = $("ficha"),
       o = E[p.e],
       ed = modo === "ed"
-    f.innerHTML = `<div class="ti"><h2>${esc(nomP(p))}</h2><button id="fX" aria-label="Cerrar">×</button></div><p class="s">Existente${a.b ? ", " + esc(BI[a.b]) : ""}. ${nom(lp(p))}.</p><p class="g">${n2(p.m)} m²</p>${a.mt ? `<p class="s">El texto del CAD dice ${n2(a.mt)} m². Vale el contorno.</p>` : ""}<div>${pubTx(p)}</div><p class="s">${o.sx ? "Sin lugar en el programa: se suma aparte." : `Cuenta para ${esc(o.n)}: ${n0.format(puesto(p.e))} de ${n0.format(o.m)} m².`}</p>${
+    f.innerHTML = `<div class="ti"><h2>${esc(nomP(p))}</h2><button id="fX" aria-label="Cerrar">×</button></div>${ed ? `<button id="exD" class="pri">Editar</button><p class="s">${a.e ? (filasE(p) ? "Queda con las mismas filas y alturas, y se abren Volumen, Grada y Visual y comodidad." : "Sus filas no son paralelas: se edita la planta y el volumen. Para la isóptica, después pasala a arco o rectángulo.") : "Pasa a editarse como cualquier otra pieza: planta, volumen y posición."} Mientras tanto está fija, para no correrla sin querer.</p>` : ""}<p class="s">Existente${a.b ? ", " + esc(BI[a.b]) : ""}. ${nom(lp(p))}.</p><p class="g">${n2(p.m)} m²</p>${a.mt ? `<p class="s">El texto del CAD dice ${n2(a.mt)} m². Vale el contorno.</p>` : ""}<div>${pubTx(p)}</div><p class="s">${o.sx ? "Sin lugar en el programa: se suma aparte." : `Cuenta para ${esc(o.n)}: ${n0.format(puesto(p.e))} de ${n0.format(o.m)} m².`}</p>${
       ed
         ? acc("as", "Asignación", esc(o.n), panelAs(p)) +
-          `<div class="fila"><button id="exZ">Acercar</button><button id="exB">Ver ${esc(BI[a.b] || "bloque")}</button></div><div class="fila"><button id="exD">Adaptar</button><button id="exV">Devolver</button></div><p class="s">Está calcado y fijo. Adaptar lo convierte en una masa que podés mover, estirar y editar por sus nudos.</p>`
+          `<div class="fila"><button id="exZ">Acercar</button><button id="exB">Ver ${esc(BI[a.b] || "bloque")}</button></div><button id="exV">Devolver</button>`
         : ""
     }`
     $("fX").onclick = () => elegir(null)
@@ -19503,7 +19590,11 @@
     p.pts = a.q.map((q) => [...q])
     p.de = a.n
     p.db = a.b
-    if (a.e) {
+    if (a.e && filasE(p)) {
+      delete p.am
+      p.dz = +(a.z - cota(lp(p))).toFixed(3)
+      gradaE(p, a.e)
+    } else if (a.e) {
       // grada: losa con la pendiente media, apoyada en la primera fila
       const s = [...a.e].sort((x, y) => x[2] - y[2]),
         ce = (r) => r.reduce((t, q) => [t[0] + q[0] / r.length, t[1] + q[1] / r.length], [0, 0]),
@@ -19522,9 +19613,69 @@
     }
     delete p.am
     delete p.fu
+    ab = p.gr ? "gr" : "vo"
     cambio()
     ficha()
-    avisar("Ahora es una masa editable. Lo existente sigue abajo, en su bloque.")
+    avisar("Ya se edita como las demás. Lo existente sigue abajo, en su bloque.")
+  }
+  // filas de una grada de los CAD, si son paralelas: hacia dónde suben (k cuartos de vuelta), dónde empieza cada una y su altura.
+  // Las franjas de menos de 20 cm en las puntas son restos del borde: se suman a la fila de al lado
+  function filasE(p, e) {
+    const a = p.am ? AM[p.am] : amD(p),
+      q = p.am ? a && a.q : p.pts
+    e = e || (a && a.e)
+    if (!e || !q || !rectoG(q)) return null
+    const b = caja(q)
+    for (let k = 0; k < 4; k++) {
+      const u = [[1, 0], [0, 1], [-1, 0], [0, -1]][k],
+        M = new Map()
+      for (const [r, , z] of e) {
+        const s = r.map((m) => m[0] * u[0] + m[1] * u[1]),
+          c = Math.round(z * 100),
+          v = M.get(c) || [1e9, -1e9, z]
+        M.set(c, [Math.min(v[0], ...s), Math.max(v[1], ...s), z])
+      }
+      const l = [...M.values()].sort((x, y) => x[2] - y[2])
+      if (l.length < 2 || l.some((x, i) => i && Math.abs(x[0] - l[i - 1][1]) > 0.05)) continue
+      const x0 = Math.min(b[0] * u[0] + b[1] * u[1], b[2] * u[0] + b[3] * u[1]),
+        D = k % 2 ? b[3] - b[1] : b[2] - b[0],
+        s = l.map((x, i) => (i ? x[0] - x0 : 0))
+      if (s[1] < 0.2 && l.length > 2) l.shift(), s.shift(), (s[0] = 0)
+      if (D - s[s.length - 1] < 0.2 && l.length > 2) l.pop(), s.pop()
+      return { k, D, s, z: l.map((x) => x[2]) }
+    }
+    return null
+  }
+  // pasa la pieza a una grada con filas que se ve igual: cada fila con su huella y su altura
+  function gradaE(p, e) {
+    const f = filasE(p, e)
+    if (!f) return
+    const n = f.s.length,
+      hs = f.s.map((x, i) => r4((i < n - 1 ? f.s[i + 1] : f.D) - x)),
+      h = [...hs].sort((x, y) => x - y)[n >> 1],
+      cs = f.z.map((z, i) => (i ? r4(z - f.z[i - 1]) : 0)),
+      cm = (f.z[n - 1] - f.z[0]) / (n - 1),
+      // si solo difieren por el redondeo del CAD, es una sola contrahuella
+      par = cs.every((c, i) => !i || Math.abs(c - cm) < 0.015),
+      a = Math.atan(cm / h),
+      pa = /popular|visitante|hinchada/i.test(p.de || "")
+    p.v = { t: "l", j: 1, h: +(ESB * Math.cos(a)).toFixed(3), a: +((a * 180) / PI).toFixed(4), d: [0, 90, 180, -90][f.k] }
+    p.dz = +((p.dz || 0) + f.z[0]).toFixed(3)
+    // los pasillos no están marcados en los CAD: arranca sin ellos, para no cambiar los m²
+    p.gr = { f: 1, h, hs, ...(par ? {} : { cs }), ps: { no: 1 }, ...(pa ? { pa: 1 } : {}) }
+    delete p.ep
+    const b = caja(p.pts),
+      w = b[2] - b[0],
+      t = b[3] - b[1]
+    // si es un rectángulo, pasa a la forma Rectángulo y se estira como cualquiera
+    if (Math.abs(area(p.pts) - w * t) < 0.002 * w * t) {
+      const c = rot([p.x + (b[0] + b[2]) / 2, p.y + (b[1] + b[3]) / 2], [p.x, p.y], p.g)
+      p.x = c[0]
+      p.y = c[1]
+      p.f = "r"
+      p.w = w / t
+      delete p.pts
+    } else centrar(p)
   }
   const ficha9 = ficha
   ficha = function () {
