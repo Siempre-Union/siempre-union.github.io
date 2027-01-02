@@ -4725,7 +4725,7 @@
   }
   $("bV").onclick = () => modoVarias(!mv)
   $("vL").onclick = () => modoVarias(false)
-  $("vT").onclick = () => {
+  $("vTo").onclick = () => {
     const g = elegibles()
     if (!g.length) return avisar("No hay piezas para seleccionar.")
     ms = new Set(g.map((p) => p.k))
@@ -5015,7 +5015,7 @@
         return false
       }
     },
-    filaW = (f) => ({ id: f.id, n: f.nombre, s: f.estado, b: f.estado, bn: f.nombre, v: f.version, t: Date.parse(f.cambiada) || Date.now(), au: f.autor, q: !!f.bloqueada })
+    filaW = (f) => ({ id: f.id, n: f.nombre, s: f.estado, b: f.estado, bn: f.nombre, v: f.version, t: Date.parse(f.cambiada) || Date.now(), au: f.autor, cr: f.creada_por || f.autor, q: !!f.bloqueada })
   function iniciaW() {
     AL.l = WEB.filas.filter((f) => !f.borrada).map(filaW)
     // lo que quedó sin guardar la última vez
@@ -5576,23 +5576,213 @@
     while (AL.l.some((x) => x.n === n + " " + i)) i++
     return n + " " + i
   }
+  // ---- lista de alternativas: un renglón por cada una, en grupos que se pliegan.
+  // El grupo de arranque es quien la creó. alGr guarda lo que se movió a mano: id → "@persona" o nombre del grupo. Es de todos
+  let alGr = {},
+    alSe = new Set(), // tildadas
+    alMe = null, // renglón con las acciones abiertas
+    alEd = null // lo que se está escribiendo: { t: "n" nombre de alternativa | "g" grupo nuevo | "r" nombre de grupo, id, v }
+  const alCr = (x) => "@" + (x.cr || x.au || ""),
+    alKe = (x) => alGr[x.id] || alCr(x),
+    alNo = (k) => (k[0] === "@" ? (WEB && k.length > 1 && WEB.nube.quien(k.slice(1)).nombre) || "Sin autor" : k),
+    alM2 = (x) => {
+      if (x.id === AL.a) return enMesa()
+      if (!x.m0 || x.m0[0] !== x.s) x.m0 = [x.s, masa0(x.s)]
+      return x.m0[1]
+    },
+    alLee = async () => {
+      try {
+        alGr = JSON.parse((await WEB.nube.dato("grupos")) || "{}")
+        if ($("dal").open && !alEd && $("dal").querySelector(".alT")) panelAl()
+      } catch (e) {}
+    }
+  // se vuelve a leer antes de escribir, por si el otro movió algo
+  async function alPon(ids, k) {
+    try {
+      const g = JSON.parse((await WEB.nube.dato("grupos")) || "{}"),
+        vi = new Set(AL.l.map((x) => x.id))
+      for (const i of Object.keys(g)) if (!vi.has(i)) delete g[i]
+      for (const i of ids) {
+        const x = AL.l.find((q) => q.id === i)
+        if (!x) continue
+        if (k === alCr(x)) delete g[i]
+        else g[i] = k
+      }
+      await WEB.nube.cargaDato("grupos", JSON.stringify(g))
+      alGr = g
+      alSe.clear()
+      alMe = alEd = null
+      panelAl()
+    } catch (e) {
+      avisar("No se pudo mover. Revisá la conexión.")
+    }
+  }
+  const alOrd = () => ({ k: "t", d: -1, ...(UI.alO || {}) })
+  function alGrupos() {
+    const o = alOrd(),
+      M = new Map(),
+      v = (x) => (o.k === "n" ? x.n : o.k === "m" ? alM2(x) : x.t || 0)
+    for (const x of AL.l) {
+      const k = WEB ? alKe(x) : ""
+      if (!M.has(k)) M.set(k, [])
+      M.get(k).push(x)
+    }
+    for (const l of M.values()) l.sort((a, b) => o.d * (o.k === "n" ? v(a).localeCompare(v(b), "es", { numeric: true }) : v(a) - v(b)))
+    // primero lo mío, después las demás personas y al final los grupos propios
+    const yo = WEB ? "@" + WEB.yo.id : "",
+      r = (k) => (k === yo ? 0 : k[0] === "@" ? 1 : 2)
+    return [...M].sort((a, b) => r(a[0]) - r(b[0]) || alNo(a[0]).localeCompare(alNo(b[0]), "es", { numeric: true }))
+  }
+  async function alMueve(ids) {
+    const ks = [...new Set([...(WEB ? ["@" + WEB.yo.id] : []), ...AL.l.map(alCr), ...Object.values(alGr)])].filter((k) => k !== "@"),
+      ya = new Set(ids.map((i) => alKe(AL.l.find((x) => x.id === i)))),
+      op = ks.filter((k) => ya.size > 1 || !ya.has(k)),
+      e = await elige(ids.length > 1 ? `Mover ${ids.length} alternativas` : `Mover “${AL.l.find((x) => x.id === ids[0]).n}”`, "El grupo cambia para todo el equipo. El contenido no se toca.", [
+        ...op.map((k, i) => ["g" + i, alNo(k)]),
+        ["+", "Grupo nuevo…"],
+        ["", "Cancelar"],
+      ])
+    if (!e) return
+    if (e !== "+") return alPon(ids, op[+e.slice(1)])
+    alEd = { t: "g", ids, v: "" }
+    panelAl()
+  }
+  async function alBorra(ids) {
+    const l = AL.l.filter((x) => ids.includes(x.id) && !x.q),
+      no = ids.length - l.length,
+      d = $("dal")
+    if (!l.length) return avisar("Están bloqueadas: no se pueden borrar.")
+    if (l.length >= AL.l.length) return avisar("Tiene que quedar al menos una alternativa.")
+    d.close()
+    const si2 = await preguntar(
+      l.length > 1 ? `¿Borrar ${l.length} alternativas?` : `¿Borrar “${l[0].n}”?`,
+      (l.length > 1 ? l.map((x) => x.n).join(", ") + ". " : "") +
+        (no ? `${no === 1 ? "Una está bloqueada y queda" : no + " están bloqueadas y quedan"}. ` : "") +
+        (WEB ? (l.length > 1 ? "Desaparecen para todos. La base conserva una copia por si hay que recuperarlas." : "Desaparece para todos. La base conserva una copia por si hay que recuperarla.") : "Esto no se puede deshacer."),
+    )
+    if (si2) {
+      const t = Date.now(),
+        ac = l.includes(act())
+      AL.l = AL.l.filter((x) => !l.includes(x))
+      for (const x of l) AL.d[x.id] = t
+      if (ac) abreAlt(AL.l[0].id)
+      guardaAL()
+      subir()
+      avisar(l.length > 1 ? "Alternativas borradas." : "Alternativa borrada.")
+      alSe.clear()
+      alMe = null
+    }
+    panelAl()
+    d.showModal()
+  }
   function panelAl() {
     const d = $("dal"),
-      ed = modo === "ed"
-    d.innerHTML = `<div class="ti"><h2>Alternativas</h2><button id="aX" aria-label="Cerrar">×</button></div><div class="als">${AL.l
-      .map((x) => {
-        const o = x.id === AL.a
-        return `<div class="al${o ? " on" : ""}"><button data-al="${x.id}" aria-current="${o}"><b>${esc(x.n)}</b><span>${n0.format(o ? enMesa() : masa0(x.s))} m² asignados${x.t ? ", " + cuando(x.t) : ""}${WEB && x.au ? ", " + esc(WEB.nube.quien(x.au).nombre) : ""}</span></button>${WEB && ed ? `<label class="lkA"><input type="checkbox" data-lk="${x.id}" ${x.q ? "checked" : ""}>Bloqueada<small>${x.q ? "No se puede editar" : ""}</small></label>` : ""}${!o && ed ? `<div class="fila"><button data-cmp="${x.id}">Comparar con ${esc(act().n)}</button></div>` : ""}${o && ed ? `<div class="fila">${WEB ? '<button id="aV">Versiones anteriores</button>' : ""}<button id="aD">Guardar como otra</button>${x.q ? "" : '<button id="aR">Renombrar</button>'}${AL.l.length > 1 && !x.q ? '<button id="aB">Borrar</button>' : ""}</div><div id="aF" hidden><label class="s" for="aI">Nombre</label><input id="aI" maxlength="60" value="${esc(x.n)}"><button id="aO" class="pri">Guardar nombre</button></div>` : ""}</div>`
-      })
-      .join(
-        "",
-      )}</div>${ed ? '<button id="aN">Empezar una en blanco</button><div class="fila"><button id="aRe">Descargar respaldo de todas</button><button id="aRt">Traer un respaldo</button><input type="file" id="aRf" accept=".json" hidden></div>' : ""}<p class="s">${WEB ? "Bloqueada: se mira, se mide y se exporta, pero no se edita. En las demás, al primer cambio elegís si lo guardás ahí, en una nueva o si solo es una prueba." : nube === "ok" ? "Los cambios se guardan solos, en tu cuenta." : "Los cambios se guardan solos, en este navegador."}</p>`
-    const on = (i, f) => {
-      if ($(i)) $(i).onclick = f
+      ed = modo === "ed",
+      o = alOrd(),
+      G2 = alGrupos(),
+      pl = UI.alP || {},
+      cab2 = (k, n, c = "") => `<button data-ao="${k}" class="${c}${o.k === k ? " on" : ""}" aria-label="Ordenar por ${n.toLowerCase()}">${n}${o.k === k ? `<i class="${o.d < 0 ? "ba" : ""}"></i>` : ""}</button>`,
+      campo = (v, b, ph) => `<form class="alE" id="aE"><input id="aI" maxlength="60" aria-label="${ph}" placeholder="${ph}" value="${esc(v)}"><button class="pri">${b}</button><button type="button" id="aEx">Cancelar</button></form>`
+    for (const i of [...alSe]) if (!AL.l.some((x) => x.id === i)) alSe.delete(i)
+    const acc2 = (x) => {
+      const ac = x.id === AL.a
+      return `<div class="alA">${ac ? "" : `<button data-cmp="${x.id}">Comparar con la abierta</button>`}${x.q ? "" : `<button data-ar="${x.id}">Renombrar</button>`}<button ${ac ? 'id="aD"' : `data-ad="${x.id}"`}>Duplicar</button>${WEB ? `<button data-am="${x.id}">Mover a…</button>` : ""}${ac && WEB ? '<button id="aV">Versiones anteriores</button>' : ""}${AL.l.length > 1 && !x.q ? `<button data-ab="${x.id}">Borrar</button>` : ""}</div>`
     }
+    const ren = (x) => {
+      const ac = x.id === AL.a
+      if (alEd && alEd.t === "n" && alEd.id === x.id) return campo(x.n, "Guardar", "Nombre de la alternativa")
+      return `<div class="alR${ac ? " on" : ""}${alSe.has(x.id) ? " se" : ""}">${ed && WEB ? `<label class="alC"><input type="checkbox" data-ac2="${x.id}" aria-label="Elegir ${esc(x.n)}" ${alSe.has(x.id) ? "checked" : ""}></label>` : "<i></i>"}<button data-al="${x.id}" aria-current="${ac}" title="${esc(x.n)}"><b>${esc(x.n)}</b><span class="alM">${n0.format(alM2(x))}</span><span class="alF">${x.t ? cuando(x.t) : ""}${WEB && x.au ? `<em>${esc(WEB.nube.quien(x.au).nombre)}</em>` : ""}</span></button>${WEB ? `<button class="alL${x.q ? " on" : ""}" data-lk="${x.id}" aria-pressed="${!!x.q}" ${ed ? "" : "disabled"} aria-label="${x.q ? "Bloqueada. Desbloquear" : "Bloquear"}" title="${x.q ? "Bloqueada: no se puede editar" : "Bloquear"}">${CAN(x.q)}</button>` : ""}${ed ? `<button class="alX" data-ame="${x.id}" aria-expanded="${alMe === x.id}" aria-label="Acciones de ${esc(x.n)}">⋯</button>` : ""}</div>${ed && alMe === x.id ? acc2(x) : ""}`
+    }
+    const y0 = d.querySelector(".alB") ? d.querySelector(".alB").scrollTop : 0
+    d.innerHTML = `<div class="ti"><h2>Alternativas</h2><button id="aX" aria-label="Cerrar">×</button></div><div class="alT"><div class="alH"><i></i><div>${cab2("n", "Nombre")}${cab2("m", "m²", "alM")}${cab2("t", "Último cambio", "alF")}</div></div><div class="alB">${G2.map(([k, l]) => {
+      const c = !!pl[k] && !(alEd && l.some((x) => x.id === alEd.id))
+      return (WEB ? (alEd && alEd.t === "r" && alEd.id === k ? campo(k, "Guardar", "Nombre del grupo") : `<div class="alG"><button data-ag="${esc(k)}" aria-expanded="${!c}"><i class="${c ? "ce" : ""}"></i><b>${esc(alNo(k))}</b><span>${l.length}</span></button>${ed && k[0] !== "@" ? `<button data-agr="${esc(k)}">Renombrar</button>` : ""}</div>`) : "") + (c ? "" : l.map(ren).join(""))
+    }).join("")}</div></div>${alEd && alEd.t === "g" ? campo("", "Mover", "Nombre del grupo nuevo") : alSe.size ? `<div class="alS"><b>${alSe.size} ${alSe.size === 1 ? "elegida" : "elegidas"}</b><button id="aSm">Mover a…</button><button id="aSb">Borrar</button><button id="aSn">Soltar</button></div>` : ""}${ed ? '<div class="fila alN"><button id="aN">Empezar una en blanco</button><button id="aRe">Descargar respaldo</button><button id="aRt">Traer un respaldo</button><input type="file" id="aRf" accept=".json" hidden></div>' : ""}${WEB ? "" : `<p class="s">${nube === "ok" ? "Los cambios se guardan solos, en tu cuenta." : "Los cambios se guardan solos, en este navegador."}</p>`}`
+    d.querySelector(".alB").scrollTop = y0
+    const on = (i, f) => {
+        if ($(i)) $(i).onclick = f
+      },
+      ca = (a, f) => d.querySelectorAll(`[data-${a}]`).forEach((b) => (b.onclick = () => f(b.getAttribute("data-" + a), b))),
+      de = (i) => AL.l.find((x) => x.id === i)
     on("aX", () => d.close())
-    d.querySelectorAll("[data-lk]").forEach((b) => (b.onchange = () => trabaW(AL.l.find((x) => x.id === b.dataset.lk), b.checked)))
-    d.querySelectorAll("[data-cmp]").forEach((b) => (b.onclick = () => (d.close(), compara(b.dataset.cmp))))
+    ca("ao", (k) => {
+      UI.alO = { k, d: o.k === k ? -o.d : k === "n" ? 1 : -1 }
+      guardaUI()
+      panelAl()
+    })
+    ca("ag", (k) => {
+      UI.alP = { ...pl, [k]: pl[k] ? 0 : 1 }
+      guardaUI()
+      panelAl()
+    })
+    ca("agr", (k) => ((alEd = { t: "r", id: k }), panelAl()))
+    ca("ame", (i) => {
+      alMe = alMe === i ? null : i
+      panelAl()
+      const b = d.querySelector(`[data-ame="${i}"]`)
+      b.focus()
+      if (alMe) b.closest(".alR").nextElementSibling.scrollIntoView({ block: "nearest" })
+    })
+    ca("lk", (i) => trabaW(de(i), !de(i).q))
+    ca("cmp", (i) => (d.close(), compara(i)))
+    ca("am", (i) => alMueve([i]))
+    ca("ab", (i) => alBorra([i]))
+    ca("ar", (i) => ((alEd = { t: "n", id: i }), panelAl()))
+    ca("ad", (i) => {
+      const a = de(i),
+        n = { id: idA(), n: nomW(a.n), t: Date.now(), ...(WEB ? { nu: 1, v: 0, b: "", bn: "", au: WEB.yo.id, cr: WEB.yo.id } : {}), s: a.s }
+      AL.l.push(n)
+      guardaAL()
+      subir()
+      alMe = n.id
+      panelAl()
+      avisar(`${n.n}: copia de ${a.n}.`)
+    })
+    d.querySelectorAll("[data-ac2]").forEach(
+      (b) =>
+        (b.onchange = () => {
+          b.checked ? alSe.add(b.dataset.ac2) : alSe.delete(b.dataset.ac2)
+          panelAl()
+          d.querySelector(`[data-ac2="${b.dataset.ac2}"]`).focus()
+        }),
+    )
+    on("aSm", () => alMueve([...alSe]))
+    on("aSb", () => alBorra([...alSe]))
+    on("aSn", () => (alSe.clear(), panelAl()))
+    if ($("aE")) {
+      const I = $("aI")
+      I.focus()
+      I.select()
+      $("aEx").onclick = () => ((alEd = null), panelAl())
+      I.onkeydown = (e) => {
+        if (e.key !== "Escape") return
+        e.preventDefault()
+        e.stopPropagation()
+        $("aEx").click()
+      }
+      $("aE").onsubmit = (e) => {
+        e.preventDefault()
+        const v = I.value.trim().replace(/^@+/, ""),
+          q = alEd
+        if (!v) return I.focus()
+        if (q.t === "g") return alPon(q.ids, v)
+        if (q.t === "r") {
+          // el pliegue sigue al nombre
+          if (pl[q.id]) UI.alP = { ...pl, [v]: 1 }
+          return alPon(AL.l.filter((x) => alGr[x.id] === q.id).map((x) => x.id), v)
+        }
+        const a = de(q.id)
+        alEd = null
+        if (a && a.n !== v) {
+          a.n = v
+          a.t = Date.now()
+          guardaAL()
+          subir()
+          pintaAl()
+        }
+        panelAl()
+      }
+    }
     d.querySelectorAll("[data-al]").forEach(
       (b) =>
         (b.onclick = async () => {
@@ -5607,46 +5797,16 @@
     on("aD", () => {
       guardaAct()
       const a = act(),
-        n = { id: idA(), n: libre("Alternativa"), t: Date.now(), ...(WEB ? { nu: 1, v: 0, b: "", bn: "", au: WEB.yo.id } : {}), s: foto() }
+        n = { id: idA(), n: WEB ? nomW(a.n) : libre("Alternativa"), t: Date.now(), ...(WEB ? { nu: 1, v: 0, b: "", bn: "", au: WEB.yo.id, cr: WEB.yo.id } : {}), s: foto() }
       AL.l.push(n)
       AL.a = n.id
+      alMe = null
       miraW("e")
       guardaAL()
       subir()
       pintaAl()
       panelAl()
       avisar(`${n.n} arranca como copia de ${a.n}.`)
-    })
-    on("aR", () => {
-      $("aF").hidden = false
-      $("aI").focus()
-      $("aI").select()
-      $("aI").onkeydown = (e) => {
-        if (e.key === "Enter") $("aO").click()
-      }
-    })
-    on("aO", () => {
-      const v = $("aI").value.trim()
-      if (!v) return $("aI").focus()
-      const a = act()
-      a.n = v
-      a.t = Date.now()
-      guardaAL()
-      subir()
-      pintaAl()
-      panelAl()
-    })
-    on("aB", async () => {
-      const a = act()
-      d.close()
-      if (!(await preguntar(`¿Borrar “${a.n}”?`, WEB ? "Desaparece para los dos. La base conserva una copia por si hay que recuperarla." : "Se borra ese armado completo. Esto no se puede deshacer.")))
-        return
-      const t = Date.now()
-      AL.l = AL.l.filter((x) => x !== a)
-      AL.d[a.id] = t
-      abreAlt(AL.l[0].id)
-      subir()
-      avisar("Alternativa borrada.")
     })
     on("aRe", respaldo)
     on("aRt", () => $("aRf").click())
@@ -5663,7 +5823,7 @@
         id: idA(),
         n: libre("Alternativa"),
         t: Date.now(),
-        ...(WEB ? { nu: 1, v: 0, b: "", bn: "", au: WEB.yo.id } : {}),
+        ...(WEB ? { nu: 1, v: 0, b: "", bn: "", au: WEB.yo.id, cr: WEB.yo.id } : {}),
         s: JSON.stringify({ v: 3, P: [], AB: [], N: [-1, 4], Y: [], Q: escenas(), X: decision(), H: cotas(), U: semilla() }),
       }
       const q = foto()
@@ -5683,8 +5843,11 @@
     if (e.target.id === "aV") panelVe()
   })
   $("alt").onclick = () => {
+    alMe = alEd = null
+    alSe.clear()
     panelAl()
     $("dal").showModal()
+    if (WEB) alLee()
   }
   function iniciaAl() {
     if (WEB) return iniciaW()
@@ -19360,11 +19523,11 @@
       if (d.portal !== "cau" || !Array.isArray(d.alternativas)) throw 0
       const l = d.alternativas.filter((a) => typeof a.estado === "string" && JSON.parse(a.estado).P)
       if (!l.length) throw 0
-      if (!(await preguntar(`¿Traer ${l.length} alternativas?`, "Entran como nuevas, con la fecha del respaldo en el nombre. Las que ya tenés no cambian.", "Traer"))) return
+      if (!(await preguntar(`¿Traer ${l.length} alternativas?`, "Entran como nuevas. Si el nombre ya existe, se le suma la fecha del respaldo. Las que ya tenés no cambian.", "Traer"))) return
       const t = d.fecha ? new Date(d.fecha).toLocaleDateString("es-AR", { day: "2-digit", month: "2-digit" }) : "respaldo"
       for (const a of l) {
         const id = idA()
-        AL.l.push({ id, n: nomW(`${a.nombre} ${t}`.slice(0, 54)), t: Date.now(), nu: 1, v: 0, b: "", bn: "", au: WEB ? WEB.yo.id : undefined, s: a.estado })
+        AL.l.push({ id, n: AL.l.some((x) => x.n === a.nombre) ? nomW(`${a.nombre} ${t}`.slice(0, 54)) : a.nombre.slice(0, 60), t: Date.now(), nu: 1, v: 0, b: "", bn: "", au: WEB ? WEB.yo.id : undefined, s: a.estado })
         if (WEB && a.laminas) await WEB.nube.cargaDato("laminas:" + id, JSON.stringify(a.laminas))
       }
       guardaAL()
