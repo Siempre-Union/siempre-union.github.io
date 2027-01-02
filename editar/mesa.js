@@ -16496,11 +16496,12 @@
             nD = Math.max(0, Math.ceil(nE / 18) - 1),
             Le = nE * 0.28 + nD * 1.5,
             hay = Math.max(0, a.D(tc) - s0 - de),
-            ti = ad < 0.03 ? "l" : o.t === "r" || (o.t !== "e" && Lr <= hay + 0.02) ? "r" : "e",
+            ti = ad < 0.03 || o.t === "l" ? "l" : o.t === "r" || (o.t !== "e" && Lr <= hay + 0.02) ? "r" : "e",
             la = ti === "l" ? 0 : ti === "r" ? Lr : Le
           // recorrido del piso, desde la grada hacia atrás: [distancia, altura]
           const pi = [[0, zl]]
-          if (ti === "l") pi.push([Math.max(de, a.D(tc) - s0), zl])
+          // a nivel elegido a mano: el piso llega hasta donde ya se pasa por debajo de la grada
+          if (ti === "l") pi.push([o.t === "l" ? s1 - s0 + 1.2 : Math.max(de, a.D(tc) - s0), zl])
           else {
             pi.push([de, zl])
             const k = dz > 0 ? -1 : 1
@@ -16526,7 +16527,7 @@
   }
   const voTx = (x) =>
     x.ti === "l"
-      ? `Sale a nivel en ${noc(x.nv)}.`
+      ? Math.abs(x.dz) < 0.03 ? `Sale a nivel en ${noc(x.nv)}.` : `Sale a nivel, a +${n2(x.za)} m. Necesita una circulación a esa altura.`
       : `${x.dz > 0 ? "Baja" : "Sube"} ${n2(Math.abs(x.dz))} m hasta ${noc(x.nv)}. ` +
         (x.ti === "r" ? `Rampa de ${n2(x.Lr)} m al ${gr2(x.pe)} %` : `Escalera de ${x.nE} escalones y ${n2(x.Le)} m${x.o.t === "e" ? "" : `; la rampa al ${gr2(x.pe)} % pide ${n2(x.Lr)} m`}`) +
         (x.en ? `. Entra debajo de la grada.` : `. Debajo de la grada hay ${n2(x.hay)} m: sobresale ${n2(x.la - x.hay)}.`)
@@ -17248,7 +17249,7 @@
           ab2
             ? `<div class="num">${c1(`vo.${i}.w`, "Ancho (m)", n2(v.w))}${c1(`vo.${i}.h`, "Altura libre (m)", n2(v.hl))}</div>${voSe(`gp${i}`, "Lugar a lo largo", VPO.filter((x) => x[0] !== "a" || i), !o.r ? "m" : o.r.t === "f" ? "f" + o.r.v : o.r.t)}<div class="num">${
                 o.r && o.r.t !== "f" ? c1(`vo.${i}.rm`, o.r.t === "a" ? "Entre centros (m)" : "Del borde al hueco (m)", n2(o.r.v)) : ""
-              }${!o.r ? c1(`vo.${i}.u`, "Centro, desde el lado 2 (m)", n2(v.tc * L)) + c1(`vo.${i}.u1`, "Centro, desde el lado 1 (m)", n2((1 - v.tc) * L)) : ""}</div>${o.r ? `<p class="s">Queda con el centro a ${n2(v.tc * L)} m del lado 2 y a ${n2((1 - v.tc) * L)} m del lado 1.</p>` : ""}${voSe(`gq${i}`, "Salida en altura", VPQ, o.q == null ? "m" : String(o.q))}<div class="num">${o.q == null ? (fi ? c1(`vo.${i}.i`, "Sale en la fila", f.R.filter((r) => r.i != null && r.s0 <= v.s0 + 1e-4).length) : c1(`vo.${i}.s`, "Desde el borde bajo (m)", n2(v.s0))) : ""}</div><label class="s" for="g_nv">Llega al nivel</label><select id="g_nv" data-gn="${i}"><option value="">Automático (${noc(v.nv)})</option>${niveles(o.n == null ? null : o.n)}</select>${sg3(`vt${i}`, [["a", "Automático"], ["r", "Rampa"], ["e", "Escalera"]], o.t || "a")}<div class="num">${c1(`vo.${i}.p`, "Pendiente máxima (%)", gr2(v.pe))}</div><p class="s${v.en ? "" : " mas"}">${voTx(v)}</p><div class="fila">${tbVo(p).length > 1 ? `<button data-gt="${i}">Usar estas medidas en todos</button>` : ""}<button data-gq="${i}">Quitar</button></div>`
+              }${!o.r ? c1(`vo.${i}.u`, "Centro, desde el lado 2 (m)", n2(v.tc * L)) + c1(`vo.${i}.u1`, "Centro, desde el lado 1 (m)", n2((1 - v.tc) * L)) : ""}</div>${o.r ? `<p class="s">Queda con el centro a ${n2(v.tc * L)} m del lado 2 y a ${n2((1 - v.tc) * L)} m del lado 1.</p>` : ""}${voSe(`gq${i}`, "Salida en altura", VPQ, o.q == null ? "m" : String(o.q))}<div class="num">${o.q == null ? (fi ? c1(`vo.${i}.i`, "Sale en la fila", f.R.filter((r) => r.i != null && r.s0 <= v.s0 + 1e-4).length) : c1(`vo.${i}.s`, "Desde el borde bajo (m)", n2(v.s0))) : ""}</div><label class="s" for="g_nv">Llega al nivel</label><select id="g_nv" data-gn="${i}"><option value="">Automático (${noc(v.nv)})</option>${niveles(o.n == null ? null : o.n)}</select>${sg3(`vt${i}`, [["a", "Auto"], ["l", "A nivel"], ["r", "Rampa"], ["e", "Escalera"]], o.t || "a")}<div class="num">${c1(`vo.${i}.p`, "Pendiente máxima (%)", gr2(v.pe))}</div><p class="s${v.en ? "" : " mas"}">${voTx(v)}</p><div class="fila">${tbVo(p).length > 1 ? `<button data-gt="${i}">Usar estas medidas en todos</button>` : ""}<button data-gq="${i}">Quitar</button></div>`
             : `<p class="s${v.en ? "" : " mas"}">${voTx(v)}</p>`
         }</div>`
       })
