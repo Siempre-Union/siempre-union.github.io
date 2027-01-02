@@ -12364,7 +12364,7 @@
     dib3()
   }
   let vuP = 0
-  function vaA(x, z, h, g) {
+  function vaA(x, z, h, g, pp = -0.08) {
     const o = { ...pe },
       t0 = performance.now()
     cancelAnimationFrame(vuP)
@@ -12378,7 +12378,7 @@
       pe.h = o.h + (h - o.h) * s
       if (g != null) {
         pe.a = o.a + rad(nA(((g - o.a) * 180) / PI)) * s
-        pe.p = o.p + (-0.08 - o.p) * s
+        pe.p = o.p + (pp - o.p) * s
       }
       dib3()
       if (k < 1) vuP = requestAnimationFrame(f)
@@ -20117,6 +20117,7 @@
       r0 = pon(n),
       E3 = new T.EdgesGeometry(r0, 25),
       l = [...E3.attributes.position.array]
+    recBl(b, n, l)
     for (const a of L) {
       const m = baseE(null, a)
       m.v.forEach((v, i) => n.push(i % 3 === 1 ? v + a.z : v))
@@ -20132,7 +20133,105 @@
     o.e = pon(l)
     return o
   }
+  // en el bloque los ambientes vienen unidos: cada triángulo se recorta con la grada que tiene arriba
+  function recBl(b, n, l) {
+    const M = AML.filter((a) => a.b === b && a.a && !a.e).map((a) => ({ a, B: bajosG(a), c: Math.cos(rad(a.g)), s: Math.sin(rad(a.g)) })).filter((m) => m.B.length)
+    if (!M.length) return
+    const o = []
+    for (let i = 0; i < n.length; i += 9) {
+      const t = n.slice(i, i + 9),
+        x = (t[0] + t[3] + t[6]) / 3,
+        y = (t[2] + t[5] + t[8]) / 3,
+        zx = Math.max(t[1], t[4], t[7]),
+        m = M.find(({ a, c, s }) => {
+          if (zx > a.z + a.a[1] + 0.06) return false
+          const u = [(x - a.x) * c + (y - a.y) * s, -(x - a.x) * s + (y - a.y) * c]
+          return dentro(u, a.q) || disP(u, a.q) < 0.03
+        })
+      o.push(...(m ? m.B.reduce((q, g) => recorG(q, g, m.a.z + m.a.a[0] + 0.05), t) : t))
+    }
+    n.length = 0
+    for (const v of o) n.push(v)
+    const g = new T.BufferGeometry()
+    g.setAttribute("position", new T.BufferAttribute(new Float32Array(n), 3))
+    const e = new T.EdgesGeometry(g, 25)
+    l.length = 0
+    for (const v of e.attributes.position.array) l.push(v)
+    g.dispose()
+    e.dispose()
+  }
   const geoE = {}
+  // gradas de filas parejas, con el plano que pasa por debajo de sus escalones: f da su altura en cada punto
+  let bajL = null
+  function bajosG(a) {
+    bajL =
+      bajL ||
+      AML.filter((g) => g.e).flatMap((g) => {
+        const q = filasE({ am: g.i })
+        if (!q || q.s.length < 3) return []
+        const n = q.s.length,
+          m = (q.z[n - 1] - q.z[0]) / (q.s[n - 1] - q.s[0]),
+          u = [[1, 0], [0, 1], [-1, 0], [0, -1]][q.k],
+          b = caja(g.q),
+          x0 = Math.min(b[0] * u[0] + b[1] * u[1], b[2] * u[0] + b[3] * u[1]),
+          c = Math.min(...q.s.slice(1).map((s, i) => q.z[i] - m * s)) - ESB - 0.05,
+          co = Math.cos(rad(g.g)),
+          se = Math.sin(rad(g.g)),
+          lo = (x, y) => [(x - g.x) * co + (y - g.y) * se, -(x - g.x) * se + (y - g.y) * co],
+          s = (x, y) => lo(x, y).reduce((t, v, i) => t + v * u[i], -x0)
+        return [{ g, D: q.D, s, f: (x, y) => g.z + c + m * s(x, y), en: (x, y) => dentro(lo(x, y), g.q) }]
+      })
+    const q = a.q.map((m) => { const c = Math.cos(rad(a.g)), n = Math.sin(rad(a.g)); return [a.x + m[0] * c - m[1] * n, a.y + m[0] * n + m[1] * c] }),
+      z = a.z + a.a[1]
+    if (/TORRE/.test(a.n)) return []
+    // qué parte del ambiente queda debajo de la grada
+    // (un pasillo puede salir por delante: ahí queda a nivel de piso)
+    const bq = caja(q),
+      pa = /BAJO PUJATO/.test(a.n),
+      cub = (g) => {
+        let d = 0,
+          e = 0
+        for (let i = 0; i < 100; i++) {
+          const m = [bq[0] + ((bq[2] - bq[0]) * ((i % 10) + 0.5)) / 10, bq[1] + ((bq[3] - bq[1]) * (Math.floor(i / 10) + 0.5)) / 10]
+          if (dentro(m, q)) d++, g.en(...m) && e++
+        }
+        return d ? e / d : 0
+      }
+    return bajL.filter((g) => q.some((m) => g.f(...m) < z - 0.02) && cub(g) >= (pa ? 0.2 : 0.5) && (pa || q.every((m) => g.s(...m) > -0.6)) && q.some((m) => g.f(...m) > a.z + a.a[0] + 0.3))
+  }
+  // corta los triángulos por el plano y baja lo que lo pasa. El volumen sigue cerrado: se mueven vértices, no se saca nada
+  function recorG(v, g, z0) {
+    const f = (p) => Math.max(z0, g.f(p[0], p[2])),
+      o = [],
+      parte = (L, d) =>
+        L.flatMap((t) => {
+          const k = t.map(d)
+          if (k.every((x) => x <= 1e-4) || k.every((x) => x >= -1e-4)) return [t]
+          const P1 = [],
+            P2 = []
+          for (let i = 0; i < 3; i++) {
+            const a = t[i],
+              b = t[(i + 1) % 3],
+              x = k[i],
+              y = k[(i + 1) % 3]
+            if (x <= 0) P1.push(a)
+            if (x >= 0) P2.push(a)
+            if (x * y < 0) {
+              const m = a.map((w, j) => w + ((b[j] - w) * x) / (x - y))
+              P1.push(m)
+              P2.push(m)
+            }
+          }
+          return [P1, P2].flatMap((q) => q.slice(2).map((_, i) => [q[0], q[i + 1], q[i + 2]]))
+        })
+    for (let i = 0; i < v.length; i += 9) {
+      let L = [[0, 3, 6].map((k) => [v[i + k], v[i + k + 1], v[i + k + 2]])]
+      L = parte(L, (p) => g.f(p[0], p[2]) - z0)
+      L = parte(L, (p) => p[1] - g.f(p[0], p[2]))
+      for (const t of L) for (const p of t) o.push(p[0], Math.min(p[1], Math.max(f(p), Math.min(p[1], z0))), p[2])
+    }
+    return o
+  }
   function baseE(p, a) {
     if (geoE[a.i]) return geoE[a.i]
     const c = Math.cos(rad(a.g)),
@@ -20176,6 +20275,18 @@
     else {
       const rs = (a.h || [a.q]).map((r) => r.map(w))
       pieza(rs, a.a[0], a.a[1])
+      // debajo de una grada, el techo sigue su pendiente en vez de atravesarla
+      const B = bajosG(a)
+      if (B.length) {
+        for (let i = 1; i < v.length; i += 3) v[i] += a.z
+        const r = B.reduce((t, g) => recorG(t, g, a.z + a.a[0] + 0.05), v)
+        for (let i = 1; i < r.length; i += 3) r[i] -= a.z
+        const g = new T.BufferGeometry()
+        g.setAttribute("position", new T.BufferAttribute(new Float32Array(r), 3))
+        const e = new T.EdgesGeometry(g, 20)
+        g.dispose()
+        return (geoE[a.i] = { v: new Float32Array(r), l: new Float32Array(e.attributes.position.array), ab })
+      }
       for (const r of rs) {
         an(r, a.a[1])
         an(r, a.a[0])
@@ -21524,6 +21635,183 @@
     }
     if (h) $("cs").insertAdjacentHTML("beforeend", `<g class="guP">${h}</g>`)
   }
+  // ===== pararse en un lugar: desde el 3D general o ya en Peatonal, se toca una grada, un piso o el suelo y la vista queda ahí
+  let paO = false, // eligiendo
+    paM = null, // marca con forma de persona
+    paG = null, // en qué grada se está parado: { pa }
+    paR = 0
+  const paL = () => gr.children.filter((m) => m.isMesh && m.visible && !m.userData.tapa && (m.userData.p || m.userData.x || m.userData.y))
+  // el lugar que se está tocando. En una contrahuella, el escalón que la sigue; en una fila, el medio de la huella
+  function paraP(e) {
+    const r = rayo(e),
+      h = r.intersectObjects(paL())[0],
+      g = enPl(r, 0)
+    if (!h || (g && h.distance > r.ray.origin.distanceTo(new T.Vector3(g[0], 0, g[1])) + 0.05)) return g && Math.hypot(...g) < 700 ? { x: g[0], z: g[1], y: 0 } : null
+    let { x, y, z } = h.point
+    const n = h.face.normal.clone()
+    if (n.dot(r.ray.direction) > 0) n.negate()
+    if (Math.abs(n.y) < 0.5) {
+      const l = Math.hypot(n.x, n.z) || 1
+      x -= (n.x / l) * 0.25
+      z -= (n.z / l) * 0.25
+    }
+    const q = { x, z },
+      p = pz(h.object.userData.p),
+      f = p && p.gr && tbF(p)
+    if (f) {
+      const a = tbPar(p),
+        [t, s] = a.inv(x, z),
+        w = tbFilas(p).R.find((v) => v.i != null && s >= v.s0 - 0.01 && s < v.s1 + 0.01)
+      if (w && Math.hypot(...pt2(a.pt(t, s), [x, z])) < 0.3) {
+        const m = a.pt(t, Math.min(w.s0 + adI(p), (w.s0 + w.s1) / 2))
+        Object.assign(q, { x: m[0], z: m[1], fi: w.i + 1 })
+      }
+    }
+    q.y = rayP(q.x, y + 0.7, q.z)
+    const d = p && E[p.am ? p.fu : p.e]
+    if (p) q.n = nomP(p)
+    else if (h.object.userData.x) q.n = BI[h.object.userData.x]
+    // es una grada si tiene filas, si viene con escalones de los CAD o si el programa le pone público
+    if (p && (f || (amD(p) && amD(p).e) || (d && pide(p.am ? p.fu : p.e)))) q.pa = f ? !!p.gr.pa : !!(PLZ1.e[p.am ? p.fu : p.e] || {}).p
+    else if (h.object.userData.x && q.y > 0.6) q.pa = /^(NORTE|ESTE|CODO)/.test(h.object.userData.x)
+    return q
+  }
+  function paMarca(q) {
+    if (!paM) {
+      const m = new T.MeshBasicMaterial({ color: "#E20613", depthTest: false, transparent: true, opacity: 0.9 })
+      paM = new T.Group()
+      const c = new T.Mesh(new T.CylinderGeometry(0.2, 0.26, 1.35, 10), m),
+        k = new T.Mesh(new T.SphereGeometry(0.17, 12, 8), m),
+        a = new T.Mesh(new T.RingGeometry(0.5, 0.72, 28), m)
+      c.position.y = 0.68
+      k.position.y = 1.55
+      a.rotation.x = -PI / 2
+      a.position.y = 0.05
+      paM.add(c, k, a)
+      paM.renderOrder = 9
+      esce.add(paM)
+    }
+    const v = paM.visible
+    paM.visible = !!q
+    if (q) {
+      paM.position.set(q.x, q.y, q.z)
+      // de lejos se agranda, para que se encuentre
+      paM.scale.setScalar(Math.max(1, cam3.isOrthographicCamera ? (cam3.top * 2) / A * 9 : cam3.position.distanceTo(paM.position) / 45))
+    }
+    if (q || v) dib3()
+  }
+  function paPon(v) {
+    if (paO === v) return
+    paO = v
+    document.body.classList.toggle("paE", v)
+    let b = $("paA")
+    if (!b) {
+      b = document.createElement("div")
+      b.id = "paA"
+      b.setAttribute("role", "status")
+      b.innerHTML = "<span>Tocá dónde querés pararte: una grada, un piso o el suelo.</span><button>Cancelar</button>"
+      $("esc").append(b)
+      b.querySelector("button").onclick = () => paPon(false)
+    }
+    b.hidden = !v
+    if (!v) paMarca(null)
+    lisE3()
+  }
+  async function paVa(q) {
+    const c = canI(),
+      en = q.pa != null,
+      di = Math.hypot(c.p.x - q.x, c.p.y - q.z),
+      a = Math.atan2(c.p.x - q.x, -(c.p.y - q.z))
+    // sentado o parado, según la grada; en el suelo, de pie
+    if (en) C3.o = q.pa ? 1.6 : 1.2
+    else if (C3.o === 1.2) C3.o = 1.6
+    guaC()
+    const p = Math.max(-0.7, Math.min(0.1, Math.atan2(c.z - q.y - C3.o, di || 1)))
+    paPon(false)
+    if (sel || si || xb) elegir(null)
+    if (t3 === "p") vaA(q.x, q.z, q.y, en ? a : null, p)
+    else {
+      pe = { x: q.x, z: q.z, h: q.y, a, p }
+      await abre3("p")
+    }
+    paG = en ? { pa: q.pa } : null
+    lisE3()
+    if (en) avisar(`${q.fi ? `Fila ${q.fi}, ` : ""}${q.n || "grada"}. A ${n0.format(di)} m del centro de la cancha.`)
+  }
+  const toP = toca3
+  toca3 = (e) => {
+    if (!paO || cv != null) return toP(e)
+    const q = paraP(e)
+    q ? paVa(q) : avisar("Ahí no hay dónde pararse.")
+  }
+  $("tresd").addEventListener("pointermove", (e) => {
+    if (!paO || e.buttons || e.pointerType === "touch" || paR) return
+    paR = requestAnimationFrame(() => {
+      paR = 0
+      if (paO && esc3) paMarca(paraP(e))
+    })
+  })
+  addEventListener(
+    "keydown",
+    (e) => {
+      if (e.key !== "Escape" || !paO) return
+      e.stopImmediatePropagation()
+      paPon(false)
+    },
+    true,
+  )
+  const caP = camina
+  camina = function (...a) {
+    if (paG) {
+      paG = null
+      lisE3()
+    }
+    caP(...a)
+  }
+  const a3P = abre3
+  abre3 = async function (t) {
+    paPon(false)
+    paG = null
+    await a3P(t)
+  }
+  const doP = dos
+  dos = function () {
+    paPon(false)
+    paG = null
+    doP()
+  }
+  const acP = abreC
+  abreC = async function (...a) {
+    paPon(false)
+    paG = null
+    await acP(...a)
+  }
+  const liP = lisE3
+  lisE3 = function () {
+    liP()
+    const b = $("esn"),
+      v = $("paB")
+    if (v) v.remove()
+    if (b.hidden) return
+    const d = document.createElement("div")
+    d.id = "paB"
+    d.innerHTML = `<button class="${paO ? "on" : ""}" aria-pressed="${paO}">Pararse en un lugar</button>${paG && esPe() ? `<div class="seg" role="group" aria-label="Altura de la vista"><button data-po="1.2" class="${C3.o === 1.2 ? "on" : ""}" aria-pressed="${C3.o === 1.2}">Sentado</button><button data-po="1.6" class="${C3.o === 1.6 ? "on" : ""}" aria-pressed="${C3.o === 1.6}">Parado</button></div>` : ""}`
+    b.querySelector(".seg").after(d)
+    d.onclick = (e) => {
+      const q = e.target.closest("button")
+      if (!q) return
+      e.stopPropagation()
+      if (!q.dataset.po) return paPon(!paO)
+      C3.o = +q.dataset.po
+      guaC()
+      lisE3()
+      panelK()
+      dib3()
+    }
+  }
+  $("d3").onclick = () => (esc3 && cv == null && t3 === "a" ? 0 : abre3("a"))
+  $("dp").onclick = () => (esPe() ? 0 : abre3("p"))
+  $("d2").onclick = () => dos()
   // ===== vista de cada uno: capas, nivel, encuadre y cámara. Se guarda por alternativa y por usuario
   // (dato "vista:<alternativa>:<usuario>"), fuera de la alternativa: no la modifica ni cuenta como cambio
   const VSU = WEB ? WEB.yo.id : "yo",
